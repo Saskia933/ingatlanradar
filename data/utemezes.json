@@ -1,1 +1,7 @@
-{"idopontok": ["08:00", "18:00"], "idozona": "Europe/Budapest"}
+{
+ "idopontok": [
+  "08:00",
+  "18:00"
+ ],
+ "idozona": "Europe/Budapest"
+}
