@@ -1,0 +1,58 @@
+name: IngatlanRadar keresés
+
+on:
+  schedule:
+    - cron: "7 * * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Mód: run (keresés most) vagy test_email (tesztértesítés)"
+        required: false
+        default: "run"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ingatlanradar
+  cancel-in-progress: false
+
+jobs:
+  kereses:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Esedékesség ellenőrzése
+        id: kapu
+        env:
+          MODE: ${{ github.event_name == 'schedule' && 'scheduled' || (github.event.inputs.mode || 'run') }}
+        run: python -m radar.kapu >> "$GITHUB_OUTPUT"
+      - name: Csomagok telepítése
+        if: steps.kapu.outputs.esedekes == 'igen'
+        run: pip install -r requirements.txt
+      - name: Keresés és elemzés
+        if: steps.kapu.outputs.esedekes == 'igen'
+        env:
+          MODE: ${{ github.event_name == 'schedule' && 'scheduled' || (github.event.inputs.mode || 'run') }}
+          RADAR_JELSZO: ${{ secrets.RADAR_JELSZO }}
+          GMAIL_CIM: ${{ secrets.GMAIL_CIM }}
+          GMAIL_ALKALMAZAS_JELSZO: ${{ secrets.GMAIL_ALKALMAZAS_JELSZO }}
+        run: python -m radar.main
+      - name: Eredmények mentése
+        if: steps.kapu.outputs.esedekes == 'igen'
+        run: |
+          git config user.name "IngatlanRadar"
+          git config user.email "ingatlanradar@users.noreply.github.com"
+          git add data
+          if git diff --cached --quiet; then echo "Nincs változás."; exit 0; fi
+          git commit -m "Keresési eredmények frissítése"
+          for i in 1 2 3 4 5; do
+            git pull --rebase --autostash && git push && exit 0
+            sleep 7
+          done
+          exit 1
