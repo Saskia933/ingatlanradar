@@ -1,0 +1,979 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>IngatlanRadar</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+/* VOICE: nyugodt, tárgyszerű munkaeszköz – egy gondos ingatlanos irodai nyilvántartás.
+   IDEA: telekkönyvi karton – vonalazott adatlapok, pecsétszerű státuszjelek.
+   PICTURE: a térkép és a vonalazott ingatlankártyák maguk a kép.
+   COLOUR and TYPE: kőszürke alap, fekete írás, téglavörös kiemelés (a tégla a fő feltétel), fehér lapok; Schibsted Grotesk.
+   LAYOUT: bal oldali menü asztali gépen, alsó görgethető menü telefonon; kártyarács, adatlap vonalazott táblákkal. */
+:root{color-scheme:light dark;
+--bg:light-dark(#e7e4df,#171513);--lap:light-dark(#ffffff,#221f1c);--ink:light-dark(#161412,#efebe6);--halk:light-dark(#5f5a54,#a9a29a);
+--vonal:light-dark(#d4cfc8,#3a3530);--tegla:light-dark(#c8371e,#ff7a5c);--tegla-h:light-dark(#fbe7e2,#3a1d16);
+--ok:light-dark(#1f7a3e,#6fd394);--ok-h:light-dark(#e2f3e7,#16301f);--ell:light-dark(#9a6a00,#f2c14e);--ell-h:light-dark(#fbf0d6,#33290f);
+--alku:light-dark(#2f5fb3,#8fb3ff);--alku-h:light-dark(#e3ebfb,#18233a);--ki:light-dark(#6b6560,#a39c94);--ki-h:light-dark(#eceae7,#2b2724)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Schibsted Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+a{color:var(--tegla)}
+h1,h2,h3{line-height:1.1;margin:0 0 .5em;text-wrap:balance}
+h1{font-size:clamp(28px,4vw,40px);font-weight:800}
+h2{font-size:24px;font-weight:700}
+h3{font-size:18px;font-weight:700}
+button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
+button{cursor:pointer}
+.btn{min-height:44px;padding:9px 16px;border-radius:10px;border:1.5px solid var(--ink);background:var(--lap);font-weight:600}
+.btn.fo{background:var(--tegla);border-color:var(--tegla);color:#fff}
+.btn.kicsi{min-height:36px;padding:5px 11px;font-size:14px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid var(--tegla);outline-offset:2px}
+input,select,textarea{min-height:44px;padding:8px 10px;border:1.5px solid var(--vonal);border-radius:9px;background:var(--lap);width:100%}
+textarea{min-height:110px;resize:vertical}
+label{display:block;font-weight:600;font-size:14px;margin:0 0 4px}
+.mezo{margin:0 0 14px}
+.sugo{font-size:13px;color:var(--halk);margin-top:3px}
+.app{display:grid;grid-template-columns:230px minmax(0,1fr);min-height:100vh}
+nav.menu{background:var(--ink);color:var(--bg);padding:22px 14px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:3px}
+nav.menu .logo{font-weight:800;font-size:22px;margin:0 8px 18px;display:flex;align-items:center;gap:8px}
+nav.menu a{color:inherit;text-decoration:none;padding:10px 12px;border-radius:9px;font-weight:500;display:flex;justify-content:space-between}
+nav.menu a.aktiv{background:var(--tegla);color:#fff}
+nav.menu a .db{font-size:13px;opacity:.8}
+nav.menu .also{margin-top:auto;font-size:13px;opacity:.75;padding:8px 12px}
+main{padding:clamp(18px,3vw,40px) max(3vw,16px) 90px;max-width:1300px;width:100%}
+.fej{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:18px}
+.lap{background:var(--lap);border:1px solid var(--vonal);border-radius:14px;padding:18px 20px}
+.racs{display:grid;gap:16px}
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:0 0 18px}
+.kpi .lap{padding:14px 16px}
+.kpi b{display:block;font-size:34px;line-height:1;font-weight:800}
+.kpi span{font-size:14px;color:var(--halk)}
+.kpi .lap.kiemelt{border-color:var(--tegla);box-shadow:inset 4px 0 0 var(--tegla)}
+.allapotsor{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:4px 20px;font-size:15px}
+.allapotsor div{padding:6px 0;border-bottom:1px solid var(--vonal);display:flex;justify-content:space-between;gap:10px}
+.allapotsor div span:first-child{color:var(--halk)}
+.kartyak{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px}
+.kartya{background:var(--lap);border:1px solid var(--vonal);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;cursor:pointer;transition:transform .15s}
+.kartya:hover{transform:translateY(-2px)}
+.kartya .kep{aspect-ratio:16/9;background:repeating-linear-gradient(135deg,var(--bg) 0 10px,var(--lap) 10px 20px);position:relative;display:grid;place-items:center;color:var(--halk);font-size:13px}
+.kartya .kep img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.kartya .tart{padding:14px 16px 16px;display:flex;flex-direction:column;gap:8px;flex:1}
+.kartya .ar{font-size:24px;font-weight:800;white-space:nowrap}
+.kartya .cim{font-weight:700}
+.tabla{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font-size:14px}
+.tabla dt{color:var(--halk)}.tabla dd{margin:0;font-weight:600;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cimke{display:inline-flex;align-items:center;gap:5px;font-size:13px;font-weight:700;padding:3px 9px;border-radius:999px;border:1.5px solid currentColor;white-space:nowrap}
+.k-megfelelo{color:var(--ok);background:var(--ok-h)}.k-ellenorizendo{color:var(--ell);background:var(--ell-h)}
+.k-alku{color:var(--alku);background:var(--alku-h)}.k-kizart{color:var(--ki);background:var(--ki-h)}
+.pont{font-weight:800;font-size:15px;border-radius:8px;padding:2px 8px;background:var(--ink);color:var(--bg);white-space:nowrap}
+.cimkek{display:flex;flex-wrap:wrap;gap:6px}
+.sor{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.halk{color:var(--halk)}
+.szurok{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px 12px;margin-bottom:16px}
+.szurok label{font-size:13px}
+.jelolok{display:flex;flex-wrap:wrap;gap:6px 14px;grid-column:1/-1}
+.jelolok label{display:flex;gap:6px;align-items:center;font-weight:500;font-size:14px}
+.jelolok input{width:20px;min-height:20px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--vonal);vertical-align:top}
+th{font-size:13px;color:var(--halk);font-weight:600}
+td.sz{text-align:right;white-space:nowrap}
+.scroll{overflow-x:auto}
+.st-teljesül{color:var(--ok);font-weight:700}.st-ellenőrizendő{color:var(--ell);font-weight:700}.st-nem{color:var(--tegla);font-weight:700}
+.reteg{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:1000;display:flex;justify-content:flex-end}
+.reteg .panel{background:var(--bg);width:min(980px,100%);height:100%;overflow-y:auto;padding:22px clamp(14px,3vw,34px) 80px}
+.panel .bezar{position:sticky;top:0;float:right;z-index:2}
+.adatlap-fej{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:18px;margin:10px 0 18px}
+.adatlap-fej .kep{border-radius:14px;overflow:hidden;min-height:200px;display:grid;place-items:center;color:var(--halk);font-size:14px;background:repeating-linear-gradient(135deg,var(--vonal) 0 10px,var(--lap) 10px 20px)}
+.adatlap-fej .kep img{width:100%;height:100%;object-fit:cover;display:block}
+.szakasz{margin:0 0 16px}
+.lista{margin:0;padding-left:20px}.lista li{margin:3px 0}
+#terkep{height:min(70vh,640px);border-radius:14px;border:1px solid var(--vonal)}
+#miniterkep{height:260px;border-radius:12px;border:1px solid var(--vonal)}
+.jelmagyarazat{display:flex;flex-wrap:wrap;gap:14px;font-size:14px;margin:10px 0}
+.pottyo{display:inline-block;width:14px;height:14px;border-radius:50%;vertical-align:-2px;margin-right:5px}
+.belepes{min-height:100vh;display:grid;place-items:center;padding:20px}
+.belepes .lap{width:min(560px,100%);padding:28px}
+.uzenet{padding:12px 14px;border-radius:10px;margin:0 0 14px;font-size:15px}
+.uzenet.hiba{background:var(--tegla-h);color:var(--tegla)}.uzenet.info{background:var(--alku-h)}.uzenet.ok{background:var(--ok-h)}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:10px;z-index:2000;max-width:92vw}
+.grafikon{height:220px;position:relative}.grafikon svg{position:absolute;inset:0;width:100%;height:100%}
+.ures{padding:40px 20px;text-align:center;color:var(--halk)}
+.lepesek{counter-reset:l;list-style:none;padding:0}.lepesek li{counter-increment:l;padding:8px 0 8px 42px;position:relative;border-bottom:1px solid var(--vonal)}
+.lepesek li::before{content:counter(l);position:absolute;left:0;top:8px;width:28px;height:28px;border-radius:50%;background:var(--tegla);color:#fff;display:grid;place-items:center;font-weight:700;font-size:14px}
+code{background:var(--lap);border:1px solid var(--vonal);border-radius:6px;padding:1px 6px;overflow-wrap:anywhere}
+details summary{cursor:pointer;font-weight:600}
+@media(max-width:860px){.app{grid-template-columns:1fr}
+nav.menu{position:fixed;bottom:0;top:auto;left:0;right:0;height:auto;flex-direction:row;overflow-x:auto;padding:6px;z-index:900;gap:2px}
+nav.menu .logo,nav.menu .also{display:none}nav.menu a{flex:none;padding:10px 12px;font-size:14px}nav.menu a .db{display:none}
+.adatlap-fej{grid-template-columns:1fr}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--halk)}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:reduce){.kartya{transition:none}.kartya:hover{transform:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<div id="gyoker"><div class="belepes"><div class="lap"><h1>IngatlanRadar</h1><p class="halk">Betöltés…</p></div></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+// ====================================================================== segédek
+const $ = (s, e = document) => e.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ft = x => x == null ? 'ismeretlen' : Math.round(x).toLocaleString('hu-HU').replace(/ /g, ' ') + ' Ft';
+const mft = x => x == null ? '–' : (x / 1e6).toLocaleString('hu-HU', {maximumFractionDigits: 1}) + ' M Ft';
+const m2 = x => x == null ? '–' : (+x).toLocaleString('hu-HU', {maximumFractionDigits: 0}) + ' m²';
+const TZ = 'Europe/Budapest';
+const ido = s => { if (!s) return '–'; const d = new Date(s); return isNaN(d) ? s : d.toLocaleString('hu-HU', {timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'}); };
+const nap = s => { if (!s) return '–'; const d = new Date(s); return isNaN(d) ? s : d.toLocaleDateString('hu-HU', {timeZone: TZ}); };
+const tarol = {
+  get(k) { try { return localStorage.getItem(k) ?? sessionStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v, tartos) { try { (tartos ? localStorage : sessionStorage).setItem(k, v); } catch (e) {} },
+  torol(k) { try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch (e) {} }
+};
+function toast(szoveg, ms = 4000) {
+  const t = document.createElement('div'); t.className = 'toast'; t.textContent = szoveg; document.body.appendChild(t);
+  setTimeout(() => t.remove(), ms);
+}
+const KAT = {megfelelo: 'Megfelelőnek tűnik', ellenorizendo: 'Ellenőrizendő', alku: 'Alkulehetőség', kizart: 'Kizárt'};
+const KAT_SZIN = {megfelelo: '#1f7a3e', ellenorizendo: '#c28a00', alku: '#2f5fb3', kizart: '#6b6560'};
+const ALAP = {
+  max_ar: 56000000, alku_max_ar: 65000000, hitel_kivetel_max_ar: 30000000, min_lakoterulet: 90, min_telek: 500,
+  elfogadott_falazat: ['tégla'], max_kozuti_km: 35,
+  kiindulopont: {nev: 'Campona bevásárlóközpont, 1222 Budapest, Nagytétényi út 37–43.', kereses: 'Campona, Nagytétényi út 37, 1222 Budapest', lat: 47.4075, lon: 19.0185},
+  kizart_telepulesek: ['Ercsi', 'Pomáz', 'Monor'], keresesi_idopontok: ['08:00', '18:00'], ertesitesi_email: '',
+  ertesitesek: {uj_megfelelo: true, uj_igeretes: true, arcsokkenes: true, keretbe_kerult: true, ujrahirdetes: true, visszatert: true},
+  igeretes_min_pont: 55, sulyok: {ar_ertek: 25, elhelyezkedes: 20, hazmeret: 15, telekmeret: 15, muszaki: 15, adatminoseg: 10},
+  kepek_megjelenitese: true, fenykep_elemzes: false,
+  email_forras: {aktiv: true, visszatekintes_nap: 14, portal_domainek: ['ingatlan.com','jofogas.hu','otthonterkep.hu','zenga.hu','ingatlanbazar.hu','dh.hu','otpip.hu','oc.hu','gdn-ingatlan.hu','remax.hu','openhouse.hu','cbh.hu','ingatlanok.hu','koltozzbe.hu','startlak.hu']}
+};
+const ERT_NEVEK = {uj_megfelelo: 'Új, megfelelő ingatlan', uj_igeretes: 'Új, ellenőrizendő, de ígéretes ingatlan', arcsokkenes: 'Megfelelő ingatlan árcsökkenése', keretbe_kerult: 'Az ár a keretbe került', ujrahirdetes: 'Újrahirdetés', visszatert: 'Korábban eltűnt hirdetés visszatérése'};
+const SULY_NEVEK = {ar_ertek: 'Ár-érték arány', elhelyezkedes: 'Elhelyezkedés és közúti távolság', hazmeret: 'Ház mérete', telekmeret: 'Telek mérete', muszaki: 'Műszaki állapot és kockázatok', adatminoseg: 'Adatok teljessége és megbízhatósága'};
+const FALAZATOK = ['tégla', 'vegyes falazat', 'vályog', 'könnyűszerkezet', 'fa', 'panel', 'egyéb (pórusbeton / zsalukő / kő)'];
+const ESEMENY_NEV = {uj_hirdetes: 'Új hirdetés', arcsokkenes: 'Árcsökkenés', aremelkedes: 'Áremelkedés', ujrahirdetes: 'Újrahirdetés', visszatert: 'Eltűnt hirdetés visszatért'};
+
+function beallitasok() {
+  const b = structuredClone(ALAP), m = (S.felh && S.felh.beallitasok) || {};
+  for (const [k, v] of Object.entries(m)) { if (v && typeof v === 'object' && !Array.isArray(v) && typeof b[k] === 'object') Object.assign(b[k], v); else if (v != null) b[k] = v; }
+  return b;
+}
+
+// ====================================================================== titkosítás
+const b64e = buf => { let s = ''; const b = new Uint8Array(buf); for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(s); };
+const b64d = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const kulcsCache = new Map();
+async function kulcs(jelszo, so, iter) {
+  const k = jelszo + '|' + b64e(so) + '|' + iter;
+  if (!kulcsCache.has(k)) {
+    const alap = await crypto.subtle.importKey('raw', new TextEncoder().encode(jelszo), 'PBKDF2', false, ['deriveKey']);
+    kulcsCache.set(k, await crypto.subtle.deriveKey({name: 'PBKDF2', salt: so, iterations: iter, hash: 'SHA-256'}, alap, {name: 'AES-GCM', length: 256}, false, ['encrypt', 'decrypt']));
+  }
+  return kulcsCache.get(k);
+}
+async function folyam(adat, stream) { return new Uint8Array(await new Response(new Blob([adat]).stream().pipeThrough(stream)).arrayBuffer()); }
+async function visszafejt(szoveg, jelszo) {
+  const d = JSON.parse(szoveg);
+  let nyers;
+  try { nyers = await crypto.subtle.decrypt({name: 'AES-GCM', iv: b64d(d.iv)}, await kulcs(jelszo, b64d(d.salt), d.iter || 250000), b64d(d.ct)); }
+  catch (e) { throw new Error('ROSSZ_JELSZO'); }
+  return JSON.parse(new TextDecoder().decode(await folyam(nyers, new DecompressionStream('gzip'))));
+}
+async function titkosit(adat, jelszo) {
+  const so = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12)), iter = 250000;
+  const tomor = await folyam(new TextEncoder().encode(JSON.stringify(adat)), new CompressionStream('gzip'));
+  const ct = await crypto.subtle.encrypt({name: 'AES-GCM', iv}, await kulcs(jelszo, so, iter), tomor);
+  return JSON.stringify({v: 1, kdf: 'PBKDF2-SHA256', iter, salt: b64e(so), iv: b64e(iv), ct: b64e(ct)});
+}
+
+// ====================================================================== GitHub
+const S = {radar: null, felh: null, felhSha: null, jelszo: null, token: null, repo: null, ag: 'main', nezet: 'attekintes', szuro: {}, osszehasonlit: new Set(), futas: null, mentesFolyamatban: false};
+function repoFelismeres() {
+  const h = location.hostname, p = location.pathname.split('/').filter(Boolean);
+  if (h.endsWith('.github.io')) return h.split('.')[0] + '/' + (p[0] || h);
+  return null;
+}
+async function gh(ut, opt = {}) {
+  const r = await fetch('https://api.github.com' + ut, {...opt, headers: {'Accept': 'application/vnd.github+json', 'Authorization': 'Bearer ' + S.token, 'X-GitHub-Api-Version': '2022-11-28', ...(opt.headers || {})}});
+  if (!r.ok) {
+    let uz = ''; try { uz = (await r.json()).message || ''; } catch (e) {}
+    const hiba = new Error(ghHiba(r.status, uz)); hiba.status = r.status; throw hiba;
+  }
+  return r.status === 204 ? null : r;
+}
+function ghHiba(st, uz) {
+  if (st === 401) return 'A GitHub-kulcs érvénytelen vagy lejárt. Készítsen újat (lásd Súgó), és adja meg a belépésnél.';
+  if (st === 403) return 'A GitHub-kulcsnak nincs elég jogosultsága ehhez a művelethez (' + uz + '). Ellenőrizze a kulcs engedélyeit a Súgó szerint.';
+  if (st === 404) return 'Nem található (404).';
+  if (st === 409) return 'Ütközés: közben valaki más is módosította a fájlt. Próbálja újra.';
+  if (st === 422) return 'A GitHub elutasította a kérést: ' + uz;
+  return 'GitHub-hiba (' + st + '): ' + uz;
+}
+const utf8b64 = s => b64e(new TextEncoder().encode(s));
+async function fajlOlvas(ut, sha = false) {
+  if (S.token) {
+    try {
+      if (sha) {
+        const j = await (await gh(`/repos/${S.repo}/contents/${ut}?ref=${S.ag}&t=${Date.now()}`)).json();
+        if (j.content) return {szoveg: new TextDecoder().decode(b64d(j.content.replace(/\n/g, ''))), sha: j.sha};
+        const r = await gh(`/repos/${S.repo}/contents/${ut}?ref=${S.ag}`, {headers: {Accept: 'application/vnd.github.raw+json'}});
+        return {szoveg: await r.text(), sha: j.sha};
+      }
+      const r = await gh(`/repos/${S.repo}/contents/${ut}?ref=${S.ag}&t=${Date.now()}`, {headers: {Accept: 'application/vnd.github.raw+json'}});
+      return {szoveg: await r.text()};
+    } catch (e) { if (e.status === 404) return null; throw e; }
+  }
+  const r = await fetch(ut + '?t=' + Date.now(), {cache: 'no-store'});
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error('A fájl nem tölthető be: ' + ut);
+  return {szoveg: await r.text()};
+}
+async function fajlIr(ut, szoveg, uzenet, sha) {
+  if (sha === undefined) { const meglevo = await fajlOlvas(ut, true).catch(() => null); sha = meglevo ? meglevo.sha : undefined; }
+  const r = await gh(`/repos/${S.repo}/contents/${ut}`, {method: 'PUT', body: JSON.stringify({message: uzenet, content: utf8b64(szoveg), branch: S.ag, ...(sha ? {sha} : {})})});
+  return (await r.json()).content.sha;
+}
+
+// ====================================================================== adatok
+async function felhMentes(valtoztat, uzenet = 'Beállítások / jelölések mentése') {
+  if (!S.token) { toast('Mentéshez GitHub-kulcs szükséges (Kilépés → belépés kulccsal).'); return false; }
+  for (let probalkozas = 0; probalkozas < 3; probalkozas++) {
+    try {
+      const friss = await fajlOlvas('data/felhasznalo.enc', true);
+      const adat = friss ? await visszafejt(friss.szoveg, S.jelszo) : {};
+      valtoztat(adat);
+      adat.modositva = new Date().toISOString();
+      S.felhSha = await fajlIr('data/felhasznalo.enc', await titkosit(adat, S.jelszo), uzenet, friss ? friss.sha : null);
+      S.felh = adat;
+      return true;
+    } catch (e) {
+      if (e.status === 409 && probalkozas < 2) continue;
+      toast('Mentési hiba: ' + e.message, 7000); return false;
+    }
+  }
+}
+const felh = () => S.felh || {};
+const alias = pid => { let p = pid, n = 0; const a = (S.radar && S.radar.pid_aliasok) || {}; while (a[p] && n++ < 10) p = a[p]; return p; };
+const halmaz = k => new Set((felh()[k] || []).map(alias));
+const ingatlanok = () => Object.values((S.radar && S.radar.ingatlanok) || {});
+const ing = pid => (S.radar && S.radar.ingatlanok[alias(pid)]) || null;
+
+async function betolt() {
+  const f = await fajlOlvas('data/felhasznalo.enc', true);
+  if (!f) { S.felh = null; return 'nincs_beallitva'; }
+  S.felh = await visszafejt(f.szoveg, S.jelszo); S.felhSha = f.sha;
+  const r = await fajlOlvas('data/radar.enc');
+  S.radar = r ? await visszafejt(r.szoveg, S.jelszo) : {ingatlanok: {}, hirdetesek: {}, futasok: [], forras_statusz: {}, ertesitesek: {naplo: [], fuggo: []}};
+  const a = await fajlOlvas('data/allapot.json'); S.allapot = a ? JSON.parse(a.szoveg) : {};
+  return 'ok';
+}
+
+// ====================================================================== belépés
+function belepoKepernyo(uzenet = '', tipus = 'hiba') {
+  const repo = tarol.get('ir_repo') || repoFelismeres() || '';
+  $('#gyoker').innerHTML = `<div class="belepes"><form class="lap" id="belepes">
+    <h1>IngatlanRadar</h1>
+    <p class="halk">Az adatai titkosítva vannak. A megnyitáshoz adja meg a jelszavát.</p>
+    ${uzenet ? `<div class="uzenet ${tipus}">${esc(uzenet)}</div>` : ''}
+    <div class="mezo"><label for="j">Jelszó</label><input id="j" type="password" autocomplete="current-password" required></div>
+    <div class="mezo"><label for="t">GitHub-hozzáférési kulcs (token)</label><input id="t" type="password" autocomplete="off" value="${esc(tarol.get('ir_token') || '')}" placeholder="github_pat_…">
+      <div class="sugo">Mentéshez, a „Keresés indítása most” gombhoz és az első beállításhoz kell. Csak nézelődéshez üresen hagyható.</div></div>
+    <div class="mezo"><label for="r">GitHub-tároló (felhasználónév/tárolónév)</label><input id="r" value="${esc(repo)}" placeholder="pl. kovacsjanos/ingatlanradar" required>
+      <div class="sugo">Általában magától kitöltődik.</div></div>
+    <div class="mezo jelolok"><label><input type="checkbox" id="m" ${tarol.get('ir_jelszo') ? 'checked' : ''}> Emlékezzen rám ezen az eszközön</label></div>
+    <button class="btn fo" style="width:100%">Megnyitás</button>
+    <p class="sugo">Első használat? Kövesse a telepítési útmutatót. Jelszavát sehova nem küldjük el – a böngészőben fejti vissza az adatokat.</p>
+  </form></div>`;
+  $('#belepes').onsubmit = async ev => {
+    ev.preventDefault();
+    const tartos = $('#m').checked;
+    S.jelszo = $('#j').value; S.token = $('#t').value.trim() || null; S.repo = $('#r').value.trim().replace(/^https?:\/\/github\.com\//, '').replace(/\/$/, '');
+    tarol.set('ir_repo', S.repo, true);
+    if (S.token) tarol.set('ir_token', S.token, true); else tarol.torol('ir_token');
+    if (tartos) tarol.set('ir_jelszo', S.jelszo, true); else { tarol.torol('ir_jelszo'); tarol.set('ir_jelszo', S.jelszo, false); }
+    await indul();
+  };
+}
+
+async function indul() {
+  S.jelszo = S.jelszo || tarol.get('ir_jelszo'); S.token = S.token || tarol.get('ir_token'); S.repo = S.repo || tarol.get('ir_repo') || repoFelismeres();
+  if (!S.jelszo || !S.repo) return belepoKepernyo();
+  $('#gyoker').innerHTML = '<div class="belepes"><div class="lap"><h1>IngatlanRadar</h1><p class="halk">Adatok betöltése és visszafejtése…</p></div></div>';
+  try {
+    if (S.token) { const r = await (await gh(`/repos/${S.repo}`)).json(); S.ag = r.default_branch || 'main'; S.repoInfo = r; }
+    const e = await betolt();
+    if (e === 'nincs_beallitva') return S.token ? varazslo() : belepoKepernyo('Az alkalmazás még nincs beállítva. Az első beállításhoz adja meg a GitHub-kulcsot is.', 'info');
+  } catch (e) {
+    tarol.torol('ir_jelszo'); S.jelszo = null;
+    return belepoKepernyo(e.message === 'ROSSZ_JELSZO' ? 'Hibás jelszó.' : e.message);
+  }
+  vaz(); router(); futasFigyeles();
+}
+
+// ====================================================================== első beállítás
+function varazslo() {
+  $('#gyoker').innerHTML = `<div class="belepes"><form class="lap" id="vf" style="width:min(680px,100%)">
+    <h1>Első beállítás</h1>
+    <p>Ez a lépés létrehozza a titkosított beállításfájlt és az automatikus keresést a GitHub-tárolójában (<b>${esc(S.repo)}</b>).</p>
+    <div class="uzenet info">A jelszót, amellyel az előbb belépett, használjuk az adatok titkosítására. <b>Jegyezze fel biztonságos helyre</b> – elvesztése esetén az adatok nem állíthatók vissza.</div>
+    <div class="mezo"><label for="j2">Jelszó még egyszer (ellenőrzés)</label><input id="j2" type="password" required></div>
+    <div class="mezo"><label for="em">Értesítési e-mail-cím</label><input id="em" type="email" placeholder="pl. kovacs.janos@gmail.com"><div class="sugo">Ide érkeznek a találatokról szóló levelek. Később is megadható.</div></div>
+    <div id="vu"></div>
+    <button class="btn fo" style="width:100%">Beállítás indítása</button>
+  </form></div>`;
+  $('#vf').onsubmit = async ev => {
+    ev.preventDefault();
+    const u = $('#vu');
+    if ($('#j2').value !== S.jelszo) { u.innerHTML = '<div class="uzenet hiba">A két jelszó nem egyezik. Lépjen ki és be újra, ha elgépelte az elsőt.</div>'; return; }
+    if (S.jelszo.length < 10) { u.innerHTML = '<div class="uzenet hiba">Biztonsági okból legalább 10 karakteres jelszót használjon. Lépjen vissza (frissítse az oldalt), és adjon meg hosszabbat.</div>'; return; }
+    const lepes = t => u.innerHTML += `<div class="uzenet info">${esc(t)}</div>`;
+    try {
+      lepes('Automatikus keresés telepítése…');
+      const yml = await (await fetch('telepites/radar.yml', {cache: 'no-store'})).text();
+      if (!yml.includes('radar.main')) throw new Error('A telepites/radar.yml fájl hiányzik a tárolóból.');
+      await fajlIr('.github/workflows/radar.yml', yml, 'Automatikus keresés telepítése');
+      lepes('Titkosított beállítások létrehozása…');
+      const adat = {beallitasok: {ertesitesi_email: $('#em').value.trim()}, kedvencek: [], megjegyzesek: {}, elutasitott: [], megtekintett: [], kezi_hirdetesek: [], kiegeszito_szovegek: {}, osszevonasok: [], szetvalasztasok: [], inaktiv_jelolesek: {}, letrehozva: new Date().toISOString()};
+      S.felhSha = await fajlIr('data/felhasznalo.enc', await titkosit(adat, S.jelszo), 'Titkosított beállítások létrehozása', null);
+      S.felh = adat;
+      await fajlIr('data/utemezes.json', JSON.stringify({idopontok: ['08:00', '18:00'], idozona: TZ}, null, 1), 'Keresési időpontok');
+      tarol.set('ir_jelszo', S.jelszo, !!localStorage.getItem('ir_jelszo'));
+      S.radar = {ingatlanok: {}, hirdetesek: {}, futasok: [], forras_statusz: {}, ertesitesek: {naplo: [], fuggo: []}};
+      vaz(); location.hash = '#sugo'; router();
+      toast('Kész! Most állítsa be a három titkot (lásd: 3. lépés a Súgóban).', 8000);
+    } catch (e) {
+      u.innerHTML += `<div class="uzenet hiba">${esc(e.message)}</div>`;
+      if (/jogosultság/.test(e.message)) u.innerHTML += '<div class="uzenet info">A kulcsnak „Contents”, „Actions” és „Workflows” írási joggal kell rendelkeznie erre a tárolóra.</div>';
+    }
+  };
+}
+
+// ====================================================================== váz és útvonalak
+const NEZETEK = [['attekintes', 'Áttekintés'], ['lista', 'Ingatlanok'], ['terkep', 'Térkép'], ['kedvencek', 'Kedvencek'], ['hozzaadas', 'Hozzáadás'], ['kizart', 'Kizárt'], ['forrasok', 'Források'], ['beallitasok', 'Beállítások'], ['sugo', 'Súgó']];
+function vaz() {
+  $('#gyoker').innerHTML = `<div class="app"><nav class="menu" aria-label="Fő menü">
+    <div class="logo">IngatlanRadar</div>
+    ${NEZETEK.map(([k, n]) => `<a href="#${k}" data-n="${k}">${n}<span class="db" id="db-${k}"></span></a>`).join('')}
+    <div class="also">${esc(S.repo)}<br><a href="#" id="kilep" style="padding:0;color:inherit;text-decoration:underline">Kilépés</a></div>
+  </nav><main id="tartalom"></main></div>`;
+  $('#kilep').onclick = e => { e.preventDefault(); tarol.torol('ir_jelszo'); tarol.torol('ir_token'); S.jelszo = S.token = null; location.hash = ''; belepoKepernyo('Kilépett.', 'ok'); };
+}
+function router() {
+  if (!$('#tartalom')) return;
+  const h = decodeURIComponent(location.hash.slice(1)) || 'attekintes';
+  if (h.startsWith('i-')) { if (!S.nezetRajzolva) rajzol('lista'); return adatlap(h.slice(2)); }
+  $('.reteg')?.remove();
+  rajzol(NEZETEK.some(n => n[0] === h) ? h : 'attekintes');
+}
+function rajzol(n) {
+  S.nezet = n; S.nezetRajzolva = true;
+  document.querySelectorAll('nav.menu a[data-n]').forEach(a => a.classList.toggle('aktiv', a.dataset.n === n));
+  const db = {lista: ingatlanok().filter(i => i.ertekeles.kategoria !== 'kizart').length, kedvencek: halmaz('kedvencek').size, kizart: ingatlanok().filter(i => i.ertekeles.kategoria === 'kizart').length};
+  for (const [k, v] of Object.entries(db)) { const e = $('#db-' + k); if (e) e.textContent = v || ''; }
+  ({attekintes, lista, terkep, kedvencek, hozzaadas, kizart, forrasok, beallitasokNezet, sugo})[n === 'beallitasok' ? 'beallitasokNezet' : n]();
+  window.scrollTo(0, 0);
+}
+window.addEventListener('hashchange', router);
+
+// ====================================================================== ütemezés, futás
+function kovetkezoKereses() {
+  const b = beallitasok(), most = new Date();
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {timeZone: TZ, hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'}).formatToParts(most).map(p => [p.type, p.value]));
+  const percMost = (+parts.hour % 24) * 60 + (+parts.minute);
+  const percek = b.keresesi_idopontok.map(t => t.split(':').map(Number)).map(([o, p]) => o * 60 + p).sort((a, c) => a - c);
+  const kov = percek.find(p => p > percMost);
+  const fmt = p => String(Math.floor(p / 60)).padStart(2, '0') + ':' + String(p % 60).padStart(2, '0');
+  return kov != null ? 'ma ' + fmt(kov) : (percek.length ? 'holnap ' + fmt(percek[0]) : '–');
+}
+async function futasAllapot() {
+  if (!S.token) return null;
+  try {
+    const j = await (await gh(`/repos/${S.repo}/actions/workflows/radar.yml/runs?per_page=10`)).json();
+    const futasok = j.workflow_runs || [];
+    const aktiv = futasok.find(r => r.status !== 'completed');
+    return {aktiv, utolso: futasok.find(r => r.status === 'completed' && r.event !== 'schedule') || futasok[0]};
+  } catch (e) { return {hiba: e.message}; }
+}
+let figyeloIdozito = null;
+async function futasFigyeles() {
+  clearTimeout(figyeloIdozito);
+  const a = await futasAllapot(); S.futas = a;
+  const el = $('#futas-allapot'); if (el) el.innerHTML = futasSzoveg();
+  if (a && a.aktiv) {
+    S.voltAktiv = true;
+    figyeloIdozito = setTimeout(futasFigyeles, 15000);
+  } else if (S.voltAktiv) {
+    S.voltAktiv = false;
+    try { await betolt(); toast('A keresés befejeződött, az adatok frissültek.'); router(); } catch (e) { toast(e.message); }
+  }
+}
+function futasSzoveg() {
+  const a = S.futas;
+  if (!S.token) return 'Ismeretlen (GitHub-kulcs nélkül nem látható)';
+  if (!a) return '…';
+  if (a.hiba) return esc(a.hiba);
+  if (a.aktiv) return '<b style="color:var(--alku)">Folyamatban…</b> (frissül, ha kész)';
+  const u = a.utolso; if (!u) return 'Még nem futott';
+  return u.conclusion === 'success' ? 'Kész, sikeres' : u.conclusion === 'failure' ? `<b style="color:var(--tegla)">Hibával leállt</b> – <a href="${esc(u.html_url)}" target="_blank" rel="noopener">részletek</a>` : esc(u.conclusion || u.status);
+}
+async function inditas(mod = 'run') {
+  if (!S.token) return toast('Ehhez GitHub-kulcs szükséges.');
+  try {
+    await gh(`/repos/${S.repo}/actions/workflows/radar.yml/dispatches`, {method: 'POST', body: JSON.stringify({ref: S.ag, inputs: {mode: mod}})});
+    toast(mod === 'run' ? 'A keresés elindult. 1–4 perc múlva frissülnek az eredmények.' : 'A tesztértesítés küldése elindult (1–2 perc). Nézze meg a postafiókját és a Források → Értesítési napló részt.', 7000);
+    S.voltAktiv = true; setTimeout(futasFigyeles, 6000);
+  } catch (e) { toast(e.status === 404 ? 'Az automatikus keresés még nincs telepítve (lásd Súgó).' : e.message, 8000); }
+}
+
+// ====================================================================== közös elemek
+function kategoriaCimke(k) { return `<span class="cimke k-${k}">${esc(KAT[k] || k)}</span>`; }
+function tavSzoveg(g) {
+  if (!g || g.km == null) return 'ismeretlen';
+  return `${g.km.toLocaleString('hu-HU')} km${g.pontossag === 'település' ? ' (becsült)' : ''}`;
+}
+function hely(i) { const h = i.adat.hely || {}; return (h.telepules || 'Ismeretlen település') + (h.kerulet ? ` ${h.kerulet}. ker.` : ''); }
+function kepHtml(i, osztaly = '') {
+  const b = beallitasok();
+  if (!b.kepek_megjelenitese || !i.kep || !/^https:\/\//.test(i.kep)) return '<span>Nincs felhasználható kép</span>';
+  return `<img src="${esc(i.kep)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`;
+}
+function kartya(i) {
+  const a = i.adat, kedv = halmaz('kedvencek').has(i.id), megt = halmaz('megtekintett').has(i.id);
+  const uj = (Date.now() - new Date(i.elso_eszleles)) / 864e5 <= 3;
+  const csokk = (i.ar && i.ar.valtozas_ft < 0);
+  return `<article class="kartya" data-pid="${esc(i.id)}" tabindex="0">
+    <div class="kep">${kepHtml(i)}</div>
+    <div class="tart">
+      <div class="sor" style="justify-content:space-between"><span class="ar">${mft(a.ar.ertek)}</span>${i.pontozas.pont != null ? `<span class="pont" title="Pontszám">${i.pontozas.pont}</span>` : ''}</div>
+      <div class="cim">${esc(hely(i))}</div>
+      <dl class="tabla">
+        <dt>Házméret</dt><dd>${m2(a.lakoterulet.ertek)}${a.lakoterulet.bizonyossag === 'alacsony' ? ' ?' : ''}</dd>
+        <dt>Telek</dt><dd>${m2(a.telek.ertek)}</dd>
+        <dt>Falazat</dt><dd>${esc(a.falazat.ertek || 'ismeretlen')}</dd>
+        <dt>Közúti táv</dt><dd>${esc(tavSzoveg(i.geo))}</dd>
+        <dt>Hitelezhetőség</dt><dd title="${esc(i.ertekeles.hitel_statusz)}">${esc(i.ertekeles.hitel_statusz.replace('Hitelezhetőség ', ''))}</dd>
+        <dt>Jogi helyzet</dt><dd>${esc(i.ertekeles.jogi_statusz)}</dd>
+      </dl>
+      <div class="cimkek" style="margin-top:auto">${kategoriaCimke(i.ertekeles.kategoria)}${uj ? '<span class="cimke" style="color:var(--tegla)">Új</span>' : ''}${csokk ? `<span class="cimke" style="color:var(--ok)">Ár ${mft(i.ar.valtozas_ft)}</span>` : ''}${kedv ? '<span class="cimke">★ Kedvenc</span>' : ''}${megt ? '<span class="cimke halk">Megtekintve</span>' : ''}${!i.aktiv ? '<span class="cimke halk">Inaktív</span>' : ''}</div>
+      ${i.linkek[0] ? `<a href="${esc(i.linkek[0])}" target="_blank" rel="noopener" class="eredeti">Eredeti hirdetés megnyitása ↗</a>` : ''}
+    </div></article>`;
+}
+function kartyakBekotes(gy) {
+  gy.querySelectorAll('.kartya').forEach(k => {
+    const nyit = () => { location.hash = '#i-' + k.dataset.pid; };
+    k.addEventListener('click', e => { if (!e.target.closest('a')) nyit(); });
+    k.addEventListener('keydown', e => { if (e.key === 'Enter') nyit(); });
+  });
+}
+
+// ====================================================================== Áttekintés
+function attekintes() {
+  const osszes = ingatlanok(), el = halmaz('elutasitott');
+  const lathato = osszes.filter(i => !el.has(i.id));
+  const by = k => lathato.filter(i => i.ertekeles.kategoria === k).length;
+  const uj = lathato.filter(i => i.ertekeles.kategoria !== 'kizart' && (Date.now() - new Date(i.elso_eszleles)) / 864e5 <= 3).length;
+  const csokk = lathato.filter(i => i.ertekeles.kategoria !== 'kizart' && (i.esemenyek || []).some(e => e.tipus === 'arcsokkenes' && (Date.now() - new Date(e.datum)) / 864e5 <= 7)).length;
+  const fut = (S.radar.futasok || []).slice(-1)[0];
+  const kiemelt = lathato.filter(i => ['megfelelo', 'alku', 'ellenorizendo'].includes(i.ertekeles.kategoria) && i.aktiv)
+    .sort((a, b) => ({megfelelo: 0, alku: 1, ellenorizendo: 2}[a.ertekeles.kategoria] - {megfelelo: 0, alku: 1, ellenorizendo: 2}[b.ertekeles.kategoria]) || (b.pontozas.pont - a.pontozas.pont)).slice(0, 6);
+  $('#tartalom').innerHTML = `
+    <div class="fej"><div><h1>Áttekintés</h1><div class="halk">Családi házak legfeljebb ${beallitasok().max_kozuti_km} km-re (közúton) a Camponától</div></div>
+      <div class="sor"><button class="btn fo" id="most">Keresés indítása most</button></div></div>
+    ${!fut ? `<div class="uzenet info">Még nem futott keresés. Ha végzett a Súgó telepítési lépéseivel, nyomja meg a „Keresés indítása most” gombot.</div>` : ''}
+    <div class="kpi">
+      <div class="lap"><b>${osszes.length}</b><span>Összes megtalált ingatlan</span></div>
+      <div class="lap kiemelt"><b>${by('megfelelo')}</b><span>Megfelelőnek tűnik</span></div>
+      <div class="lap"><b>${by('ellenorizendo')}</b><span>Ellenőrizendő</span></div>
+      <div class="lap"><b>${by('alku')}</b><span>Alkulehetőség</span></div>
+      <div class="lap"><b>${uj}</b><span>Új találat (3 napon belül)</span></div>
+      <div class="lap"><b>${csokk}</b><span>Árcsökkenés (7 napon belül)</span></div>
+    </div>
+    <div class="lap szakasz"><h3>Keresés állapota</h3><div class="allapotsor">
+      <div><span>Legutóbbi keresés</span><span>${ido(S.radar.utolso_futas)}</span></div>
+      <div><span>Következő tervezett keresés</span><span>${esc(kovetkezoKereses())} <span class="halk">(±30 perc)</span></span></div>
+      <div><span>Ellenőrzött források</span><span>${fut ? Object.keys(fut.forrasok || {}).length : 0}</span></div>
+      <div><span>Új hirdetések (utolsó futás)</span><span>${fut ? fut.uj_hirdetesek : 0}</span></div>
+      <div><span>Árváltozások (utolsó futás)</span><span>${fut ? fut.arvaltozasok : 0}</span></div>
+      <div><span>Hibás forrásellenőrzés</span><span>${fut ? Object.values(fut.forrasok || {}).filter(f => !f.ok).length : 0}</span></div>
+      <div><span>Állapot</span><span id="futas-allapot">${futasSzoveg()}</span></div>
+      <div><span>Utolsó futás eredménye</span><span>${fut ? esc(fut.statusz) : '–'}</span></div>
+    </div>
+    ${fut && fut.hibak && fut.hibak.length ? `<details style="margin-top:10px"><summary>Figyelmeztetések az utolsó futásból (${fut.hibak.length})</summary><ul class="lista">${fut.hibak.map(h => `<li>${esc(h)}</li>`).join('')}</ul></details>` : ''}
+    </div>
+    <h2>Kiemelt ajánlatok</h2>
+    ${kiemelt.length ? `<div class="kartyak" id="kiemelt">${kiemelt.map(kartya).join('')}</div>` : '<div class="lap ures">Még nincs nem kizárt találat.</div>'}`;
+  $('#most').onclick = () => inditas('run');
+  if ($('#kiemelt')) kartyakBekotes($('#kiemelt'));
+  futasFigyeles();
+}
+
+// ====================================================================== Lista + szűrők
+const SZURO_ALAP = {ar_min: '', ar_max: '', lt_min: '', telek_min: '', telep: '', tav_max: '', allapot: '', hitel: '', jogi: '', pont_min: '', uj: false, csokk: false, kedv: false, k_megfelelo: true, k_ellenorizendo: true, k_alku: true, elutasitott: false, rendez: 'pont'};
+function szurt(lista) {
+  const f = {...SZURO_ALAP, ...S.szuro}, kedv = halmaz('kedvencek'), el = halmaz('elutasitott');
+  const szam = v => v === '' || v == null ? null : +String(v).replace(',', '.');
+  return lista.filter(i => {
+    const a = i.adat, k = i.ertekeles.kategoria;
+    if (!f['k_' + k]) return false;
+    if (!f.elutasitott && el.has(i.id)) return false;
+    const ar = a.ar.ertek;
+    if (szam(f.ar_min) != null && (ar == null || ar < szam(f.ar_min) * 1e6)) return false;
+    if (szam(f.ar_max) != null && (ar == null || ar > szam(f.ar_max) * 1e6)) return false;
+    if (szam(f.lt_min) != null && (a.lakoterulet.ertek == null || a.lakoterulet.ertek < szam(f.lt_min))) return false;
+    if (szam(f.telek_min) != null && (a.telek.ertek == null || a.telek.ertek < szam(f.telek_min))) return false;
+    if (f.telep && !hely(i).toLowerCase().includes(f.telep.toLowerCase())) return false;
+    if (szam(f.tav_max) != null && (!i.geo || i.geo.km == null || i.geo.km > szam(f.tav_max))) return false;
+    if (f.allapot && (a.allapot.ertek || 'ismeretlen') !== f.allapot) return false;
+    if (f.hitel && i.ertekeles.hitel_statusz !== f.hitel) return false;
+    if (f.jogi && i.ertekeles.jogi_statusz !== f.jogi) return false;
+    if (szam(f.pont_min) != null && (i.pontozas.pont ?? 0) < szam(f.pont_min)) return false;
+    if (f.uj && (Date.now() - new Date(i.elso_eszleles)) / 864e5 > 3) return false;
+    if (f.csokk && !(i.ar && i.ar.valtozas_ft < 0)) return false;
+    if (f.kedv && !kedv.has(i.id)) return false;
+    return true;
+  }).sort({
+    pont: (a, b) => (b.pontozas.pont ?? -1) - (a.pontozas.pont ?? -1),
+    ar: (a, b) => (a.adat.ar.ertek ?? 1e12) - (b.adat.ar.ertek ?? 1e12),
+    tav: (a, b) => ((a.geo || {}).km ?? 999) - ((b.geo || {}).km ?? 999),
+    uj: (a, b) => (b.elso_eszleles || '').localeCompare(a.elso_eszleles || '')
+  }[f.rendez] || (() => 0));
+}
+function szuroPanel() {
+  const f = {...SZURO_ALAP, ...S.szuro};
+  const sz = (k, l, p = '') => `<div><label for="f-${k}">${l}</label><input id="f-${k}" data-k="${k}" inputmode="decimal" value="${esc(f[k])}" placeholder="${p}"></div>`;
+  const val = (k, l, opts) => `<div><label for="f-${k}">${l}</label><select id="f-${k}" data-k="${k}"><option value="">Mind</option>${opts.map(o => `<option ${f[k] === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></div>`;
+  const jel = (k, l) => `<label><input type="checkbox" data-k="${k}" ${f[k] ? 'checked' : ''}> ${l}</label>`;
+  return `<details class="lap szakasz" ${S.szuroNyitva ? 'open' : ''} id="szurodet"><summary>Szűrők és rendezés</summary><div class="szurok" style="margin-top:12px">
+    ${sz('ar_min', 'Ár min. (M Ft)')}${sz('ar_max', 'Ár max. (M Ft)')}${sz('lt_min', 'Házméret min. (m²)')}${sz('telek_min', 'Telek min. (m²)')}
+    <div><label for="f-telep">Település</label><input id="f-telep" data-k="telep" value="${esc(f.telep)}" placeholder="pl. Érd"></div>
+    ${sz('tav_max', 'Közúti táv max. (km)')}
+    ${val('allapot', 'Állapot', ['új építésű', 'újszerű', 'felújított', 'jó állapotú', 'közepes állapotú', 'felújítandó', 'erősen felújítandó', 'ismeretlen'])}
+    ${val('hitel', 'Hitelezhetőség', ['Valószínűleg hitelezhető', 'Hitelezhetőség ellenőrizendő', 'Nem hitelezhető', 'Hitelezhetőség nem feltétel'])}
+    ${val('jogi', 'Jogi megfelelőség', ['Megfelelőnek tűnik', 'Ellenőrizendő', 'Kizáró feltétel azonosítható'])}
+    ${sz('pont_min', 'Pontszám min.')}
+    <div><label for="f-rendez">Rendezés</label><select id="f-rendez" data-k="rendez">${[['pont', 'Pontszám'], ['ar', 'Ár (növekvő)'], ['tav', 'Távolság'], ['uj', 'Legújabb']].map(([v, n]) => `<option value="${v}" ${f.rendez === v ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+    <div class="jelolok">${jel('k_megfelelo', 'Megfelelő')}${jel('k_ellenorizendo', 'Ellenőrizendő')}${jel('k_alku', 'Alkulehetőség')}${jel('uj', 'Csak új')}${jel('csokk', 'Csak árcsökkenés')}${jel('kedv', 'Csak kedvencek')}${jel('elutasitott', 'Elutasítottak is')}</div>
+    <div><button class="btn kicsi" id="f-torol" type="button">Szűrők törlése</button></div>
+  </div></details>`;
+}
+function szuroBekotes(ujra) {
+  $('#szurodet').addEventListener('toggle', e => { S.szuroNyitva = e.target.open; });
+  document.querySelectorAll('[data-k]').forEach(e => e.addEventListener(e.type === 'checkbox' || e.tagName === 'SELECT' ? 'change' : 'input', () => {
+    S.szuro[e.dataset.k] = e.type === 'checkbox' ? e.checked : e.value; ujra();
+  }));
+  $('#f-torol').onclick = () => { S.szuro = {}; S.szuroNyitva = true; rajzol(S.nezet); };
+}
+function lista() {
+  $('#tartalom').innerHTML = `<div class="fej"><div><h1>Ingatlanok</h1><div class="halk" id="talalatszam"></div></div>
+    <div class="sor"><button class="btn" id="csv">Exportálás (CSV / Excel)</button></div></div>${szuroPanel()}<div class="kartyak" id="kartyak"></div>`;
+  const ujra = () => {
+    const l = szurt(ingatlanok().filter(i => i.ertekeles.kategoria !== 'kizart'));
+    $('#talalatszam').textContent = `${l.length} találat`;
+    $('#kartyak').innerHTML = l.length ? l.map(kartya).join('') : '<div class="lap ures" style="grid-column:1/-1">Nincs a szűrőknek megfelelő ingatlan.</div>';
+    kartyakBekotes($('#kartyak'));
+  };
+  szuroBekotes(ujra); ujra();
+  $('#csv').onclick = () => csvExport(szurt(ingatlanok().filter(i => i.ertekeles.kategoria !== 'kizart')));
+}
+function csvExport(l) {
+  const kedv = halmaz('kedvencek'), megj = felh().megjegyzesek || {};
+  const fej = ['Kategória', 'Pontszám', 'Megnevezés', 'Település', 'Ár (Ft)', 'Lakóterület (m²)', 'Telek (m²)', 'Falazat', 'Közúti távolság (km)', 'Helypontosság', 'Hitelezhetőség', 'Jogi státusz', 'Első észlelés', 'Utolsó észlelés', 'Kedvenc', 'Saját megjegyzés', 'Hirdetési linkek'];
+  const sorok = l.map(i => [KAT[i.ertekeles.kategoria], i.pontozas.pont ?? '', i.megnevezes, hely(i), i.adat.ar.ertek ?? '', i.adat.lakoterulet.ertek ?? '', i.adat.telek.ertek ?? '', i.adat.falazat.ertek ?? '', i.geo && i.geo.km != null ? String(i.geo.km).replace('.', ',') : '', (i.geo || {}).pontossag || '', i.ertekeles.hitel_statusz, i.ertekeles.jogi_statusz, nap(i.elso_eszleles), nap(i.utolso_eszleles), kedv.has(i.id) ? 'igen' : '', megj[i.id] || '', i.linkek.join(' ')]);
+  const csv = '﻿' + [fej, ...sorok].map(s => s.map(c => '"' + String(c).replace(/"/g, '""') + '"').join(';')).join('\r\n');
+  letolt(new Blob([csv], {type: 'text/csv;charset=utf-8'}), `ingatlanradar-${new Date().toISOString().slice(0, 10)}.csv`);
+}
+function letolt(blob, nev) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nev; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+}
+
+// ====================================================================== Térkép
+let terkepObj = null;
+function terkep() {
+  $('#tartalom').innerHTML = `<div class="fej"><div><h1>Térkép</h1><div class="halk">A kiindulópont a Campona. A távolságok közúti távolságok – a térképen nincs légvonalbeli kör, mert az félrevezető lenne.</div></div></div>
+    ${szuroPanel()}
+    <div class="jelmagyarazat"><span><i class="pottyo" style="background:${KAT_SZIN.megfelelo}"></i>Megfelelőnek tűnik</span><span><i class="pottyo" style="background:${KAT_SZIN.ellenorizendo}"></i>Ellenőrizendő</span><span><i class="pottyo" style="background:${KAT_SZIN.alku}"></i>Alkulehetőség</span><span><i class="pottyo" style="border:2px dashed #555"></i>Szaggatott keret: becsült hely (csak település ismert)</span><span><i class="pottyo" style="background:#000"></i>Campona</span></div>
+    <div id="terkep"></div>`;
+  const ujra = () => terkepRajz('terkep', szurt(ingatlanok().filter(i => i.ertekeles.kategoria !== 'kizart')));
+  szuroBekotes(ujra); ujra();
+}
+function terkepRajz(elemId, lista, egy = false) {
+  const el = document.getElementById(elemId);
+  if (!window.L) { el.innerHTML = '<div class="ures">A térképkomponens nem töltődött be (nincs internetkapcsolat a térképszolgáltatóhoz).</div>'; return; }
+  if (elemId === 'terkep' && terkepObj) { terkepObj.remove(); terkepObj = null; }
+  const b = beallitasok(), o = [b.kiindulopont.lat, b.kiindulopont.lon];
+  const t = L.map(el, {scrollWheelZoom: !egy}).setView(o, egy ? 11 : 10);
+  if (elemId === 'terkep') terkepObj = t;
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 18, attribution: '© OpenStreetMap közreműködők'}).addTo(t);
+  L.circleMarker(o, {radius: 9, color: '#000', fillColor: '#000', fillOpacity: 1}).addTo(t).bindPopup('<b>Campona</b><br>Kiindulópont');
+  const pontok = [o];
+  for (const i of lista) {
+    if (!i.geo || i.geo.lat == null) continue;
+    const p = [i.geo.lat, i.geo.lon], becsult = i.geo.pontossag === 'település', szin = KAT_SZIN[i.ertekeles.kategoria];
+    pontok.push(p);
+    const m = becsult
+      ? L.circleMarker(p, {radius: 11, color: szin, weight: 3, dashArray: '4 4', fillColor: szin, fillOpacity: .25})
+      : L.circleMarker(p, {radius: 8, color: '#fff', weight: 2, fillColor: szin, fillOpacity: 1});
+    m.addTo(t).bindPopup(`<b>${esc(hely(i))}</b><br>${mft(i.adat.ar.ertek)} · ${m2(i.adat.lakoterulet.ertek)} · telek ${m2(i.adat.telek.ertek)}<br>Közúton: <b>${esc(tavSzoveg(i.geo))}</b>${i.geo.perc ? `, kb. ${i.geo.perc} perc` : ''}${becsult ? '<br><i>Becsült hely – a pontos cím nem ismert</i>' : ''}<br>${esc(KAT[i.ertekeles.kategoria])}${egy ? '' : `<br><a href="#i-${esc(i.id)}">Adatlap megnyitása</a>`}`);
+    if (!egy) m.bindTooltip(`${i.geo.km ?? '?'} km`, {permanent: false});
+  }
+  if (pontok.length > 1) t.fitBounds(pontok, {padding: [30, 30], maxZoom: egy ? 12 : 13});
+  setTimeout(() => t.invalidateSize(), 200);
+}
+
+// ====================================================================== Adatlap
+function adatlap(pid) {
+  const i = ing(pid);
+  $('.reteg')?.remove();
+  if (!i) { toast('Az ingatlan nem található (lehet, hogy összevonták).'); location.hash = '#lista'; return; }
+  const a = i.adat, e = i.ertekeles, p = i.pontozas, f = felh();
+  const kedv = halmaz('kedvencek').has(i.id), elut = halmaz('elutasitott').has(i.id), megt = halmaz('megtekintett').has(i.id);
+  const stIkon = s => s === 'teljesül' ? '<span class="st-teljesül">✓ teljesül</span>' : s === 'ellenőrizendő' ? '<span class="st-ellenőrizendő">? ellenőrizendő</span>' : '<span class="st-nem">✕ nem teljesül</span>';
+  const mezoSor = (nev, m) => `<tr><td>${nev}</td><td><b>${esc(m.ertek == null ? 'ismeretlen' : (typeof m.ertek === 'number' ? (nev.includes('Ár') ? ft(m.ertek) : m2(m.ertek)) : m.ertek))}</b>${m.megjegyzes ? `<div class="sugo">${esc(m.megjegyzes)}</div>` : ''}</td><td>${esc(m.forras || '–')}</td><td>${esc(m.bizonyossag)}</td><td>${esc(m.ellentmondas || '')}</td><td>${esc(m.ellenorzes || '')}</td></tr>`;
+  const kerdesek = [...e.ellenorizendo, 'Tulajdoni lap (hiteles) beszerzése: tulajdonosok, terhek, haszonélvezet, széljegyek', 'Térképmásolat és az épületek feltüntetése', 'Használatbavételi engedély / fennmaradási engedély megléte', ...(e.hitel_statusz !== 'Hitelezhetőség nem feltétel' ? ['Banki értékbecslés és hitelbírálat'] : []), 'Műszaki szakértői bejárás (nedvesség, statika, tető, gépészet)'];
+  const tortenet = (i.ar && i.ar.tortenet) || [];
+  const leirasok = i.forrasok.map(fr => S.radar.hirdetesek && S.radar.hirdetesek[fr.lid]).filter(Boolean);
+  const masikIngatlanok = ingatlanok().filter(x => x.id !== i.id && x.ertekeles.kategoria !== 'kizart').sort((x, y) => hely(x).localeCompare(hely(y)));
+  const r = document.createElement('div'); r.className = 'reteg';
+  r.innerHTML = `<div class="panel" role="dialog" aria-label="Ingatlan adatlap">
+    <button class="btn bezar" id="bezar">Bezárás ✕</button>
+    <div class="cimkek">${kategoriaCimke(e.kategoria)}${p.pont != null ? `<span class="pont">${p.pont} / 100 pont</span>` : ''}${!i.aktiv ? '<span class="cimke halk">Inaktív</span>' : ''}</div>
+    <h1 style="margin-top:10px">${esc(i.megnevezes)}</h1>
+    <div class="adatlap-fej">
+      <div class="kep">${kepHtml(i)}</div>
+      <div class="lap"><dl class="tabla" style="font-size:16px;gap:6px 14px">
+        <dt>Ár</dt><dd>${ft(a.ar.ertek)}</dd>
+        <dt>Település</dt><dd>${esc(hely(i))}</dd>
+        <dt>Cím</dt><dd>${esc(a.cim ? (a.cim.utca + ' ' + (a.cim.hazszam || '')) : 'nem ismert')}</dd>
+        <dt>Lakóterület</dt><dd>${m2(a.lakoterulet.ertek)}</dd>
+        <dt>Telek</dt><dd>${m2(a.telek.ertek)}</dd>
+        <dt>Falazat</dt><dd>${esc(a.falazat.ertek || 'ismeretlen')}</dd>
+        <dt>Állapot</dt><dd>${esc(a.allapot.ertek || 'ismeretlen')}</dd>
+        <dt>Közúti táv</dt><dd>${esc(tavSzoveg(i.geo))}${i.geo && i.geo.perc ? `, ~${i.geo.perc} perc` : ''}</dd>
+        <dt>Hitelezhetőség</dt><dd style="white-space:normal">${esc(e.hitel_statusz)}</dd>
+        <dt>Jogi helyzet</dt><dd style="white-space:normal">${esc(e.jogi_statusz)}</dd>
+        ${a.egyeb && a.egyeb.epitesi_ev ? `<dt>Építési év</dt><dd>${esc(a.egyeb.epitesi_ev)}</dd>` : ''}${a.egyeb && a.egyeb.szobak ? `<dt>Szobák</dt><dd>${esc(a.egyeb.szobak)}</dd>` : ''}${a.egyeb && a.egyeb.futes ? `<dt>Fűtés</dt><dd>${esc(a.egyeb.futes)}</dd>` : ''}
+      </dl></div>
+    </div>
+    <div class="lap szakasz"><div class="sor">
+      <button class="btn ${kedv ? 'fo' : ''}" id="a-kedv">${kedv ? '★ Kedvenc' : '☆ Kedvencekhez'}</button>
+      <button class="btn" id="a-megt">${megt ? '✓ Megtekintve' : 'Megtekintettnek jelölöm'}</button>
+      <button class="btn" id="a-elut">${elut ? 'Elutasítás visszavonása' : 'Elutasítom'}</button>
+      <label style="display:flex;gap:6px;align-items:center;font-weight:500"><input type="checkbox" id="a-oh" style="width:20px;min-height:20px" ${S.osszehasonlit.has(i.id) ? 'checked' : ''}> Összehasonlításhoz</label>
+    </div>
+    <div class="mezo" style="margin-top:12px"><label for="a-megj">Saját megjegyzés</label><textarea id="a-megj">${esc((f.megjegyzesek || {})[i.id] || '')}</textarea><button class="btn kicsi" id="a-megj-ment" style="margin-top:6px">Megjegyzés mentése</button></div></div>
+
+    <div class="lap szakasz"><h2>Kötelező feltételek</h2><div class="scroll"><table class="stack"><thead><tr><th>Feltétel</th><th>Eredmény</th><th>Indoklás</th></tr></thead><tbody>
+      ${e.feltetelek.map(x => `<tr><td>${esc(x.nev)}</td><td>${stIkon(x.statusz)}</td><td>${esc(x.indok)}</td></tr>`).join('')}</tbody></table></div></div>
+
+    ${p.pont != null ? `<div class="lap szakasz"><h2>Pontozás: ${p.pont} / 100</h2>
+      <div class="racs" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr))">
+      <div><h3>Miért ennyi?</h3><ul class="lista">${p.miert.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>
+      <div><h3>Előnyök</h3><ul class="lista">${p.elonyok.map(x => `<li>${esc(x)}</li>`).join('') || '<li class="halk">–</li>'}</ul></div>
+      <div><h3>Kockázatok</h3><ul class="lista">${p.kockazatok.map(x => `<li>${esc(x)}</li>`).join('') || '<li class="halk">Nincs azonosított kockázat a szövegben</li>'}</ul></div>
+      <div><h3>Hiányzó adatok</h3><ul class="lista">${p.hianyzik.map(x => `<li>${esc(x)}</li>`).join('') || '<li class="halk">–</li>'}</ul></div></div></div>` : ''}
+
+    ${i.alku ? `<div class="lap szakasz"><h2>Alkulehetőség (becslés)</h2><p>Becsült alkuképesség: <b>${esc(i.alku.szint)}</b>; lehetséges kedvezmény: <b>${i.alku.kedvezmeny_szazalek[0]}–${i.alku.kedvezmeny_szazalek[1]}%</b>, azaz kb. <b>${mft(i.alku.becsult_ar[0])} – ${mft(i.alku.becsult_ar[1])}</b>${i.alku.kereten_belul_lehet ? ' (a keret közelébe kerülhet)' : ' (valószínűleg a keret felett marad)'}.</p>
+      <ul class="lista">${i.alku.tenyezok.map(x => `<li>${esc(x)}</li>`).join('') || '<li>Nincs külön alkura utaló jel.</li>'}</ul><div class="uzenet info" style="margin-top:10px">${esc(i.alku.figyelmeztetes)}</div></div>` : ''}
+
+    <div class="lap szakasz"><h2>Szövegelemzés (kinyert adatok)</h2><div class="scroll"><table class="stack"><thead><tr><th>Adat</th><th>Érték</th><th>Forrás</th><th>Bizonyosság</th><th>Ellentmondás</th><th>Ellenőrzés</th></tr></thead><tbody>
+      ${mezoSor('Ár', a.ar)}${mezoSor('Lakóterület', a.lakoterulet)}${mezoSor('Telek', a.telek)}${mezoSor('Falazat', a.falazat)}${mezoSor('Ingatlantípus', a.tipus)}${mezoSor('Állapot', a.allapot)}
+    </tbody></table></div>
+    ${a.lakoterulet.reszek && a.lakoterulet.reszek.nem_lakofunkcio && a.lakoterulet.reszek.nem_lakofunkcio.length ? `<p class="sugo">Említett nem lakófunkciójú részek: ${a.lakoterulet.reszek.nem_lakofunkcio.map(x => esc(x.szoveg)).join(' · ')}</p>` : ''}</div>
+
+    <div class="racs szakasz" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">
+      <div class="lap"><h2>Jogi elemzés</h2><p><b>${esc(a.jogi.statusz)}</b></p>
+        ${a.jogi.kizaro.length ? `<h3>Kizáró okok</h3><ul class="lista">${a.jogi.kizaro.map(x => `<li>${esc(x.ok)}${x.idezet ? `<div class="sugo">„${esc(x.idezet)}”</div>` : ''}</li>`).join('')}</ul>` : ''}
+        ${a.jogi.ellenorizendo.length ? `<h3>Ellenőrizendő</h3><ul class="lista">${a.jogi.ellenorizendo.map(x => `<li>${esc(x.ok)}</li>`).join('')}</ul>` : ''}
+        ${a.jogi.pozitiv.length ? `<h3>Kedvező jelek</h3><ul class="lista">${a.jogi.pozitiv.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+        <p class="sugo">${esc(a.jogi.teendo)}</p></div>
+      <div class="lap"><h2>Hitelezhetőség</h2><p><b>${esc(e.hitel_statusz)}</b></p><p>${esc(e.hitel_indok)}</p>
+        ${a.hitel.kockazatok.length ? `<ul class="lista">${a.hitel.kockazatok.map(x => `<li>${esc(x.ok)}<div class="sugo">„${esc(x.idezet)}”</div></li>`).join('')}</ul>` : ''}
+        <p class="sugo">A hitelezhetőség az ingatlanra vonatkozik, nem az ön személyes hitelképességére. Biztosan csak a bank igazolhatja.</p></div>
+      <div class="lap"><h2>Műszaki kockázatok</h2>
+        ${a.kockazatok.length ? `<ul class="lista">${a.kockazatok.map(x => `<li><b>${esc(x.nev)}</b><div class="sugo">„${esc(x.idezet)}” – ${esc(x.forras)}</div></li>`).join('')}</ul>` : '<p class="halk">A hirdetés szövegében nincs kockázatra utaló kifejezés.</p>'}
+        <p class="sugo">Fényképelemzés: ${esc(i.fenykep_elemzes.allapot)} – ${esc(i.fenykep_elemzes.indok)} Ez nem műszaki szakvélemény.</p></div>
+    </div>
+
+    <div class="lap szakasz"><h2>Ár- és hirdetéstörténet</h2>
+      ${i.ar && i.ar.elso_ar ? `<dl class="tabla" style="max-width:520px;font-size:15px">
+        <dt>Elsőként észlelt ár</dt><dd>${ft(i.ar.elso_ar)}</dd><dt>Aktuális ár</dt><dd>${ft(i.ar.aktualis_ar)}</dd>
+        <dt>Legalacsonyabb megfigyelt ár</dt><dd>${ft(i.ar.legalacsonyabb_ar)}</dd>
+        <dt>Árváltozás</dt><dd>${i.ar.valtozas_ft ? (i.ar.valtozas_ft > 0 ? '+' : '') + ft(i.ar.valtozas_ft) + ` (${i.ar.valtozas_szazalek}%)` : 'nincs'}</dd>
+        <dt>Utolsó árváltozás</dt><dd>${ido(i.ar.utolso_valtozas)}</dd><dt>Első észlelés</dt><dd>${ido(i.elso_eszleles)}</dd><dt>Utolsó észlelés</dt><dd>${ido(i.utolso_eszleles)}</dd></dl>` : '<p class="halk">Nincs megfigyelt ár.</p>'}
+      ${tortenet.length > 1 ? '<div class="grafikon" id="argraf"></div>' : '<p class="sugo">A grafikon két megfigyelt ár után jelenik meg. Csak ténylegesen megfigyelt árakat mutatunk.</p>'}
+      ${(i.esemenyek || []).length ? `<h3 style="margin-top:12px">Események</h3><div class="scroll"><table><tbody>${i.esemenyek.slice().reverse().map(x => `<tr><td>${ido(x.datum)}</td><td>${esc(ESEMENY_NEV[x.tipus] || x.tipus)}</td><td>${esc(x.portal || '')}</td><td class="sz">${x.regi ? mft(x.regi) + ' → ' + mft(x.uj) : ''}</td></tr>`).join('')}</tbody></table></div>` : ''}
+    </div>
+
+    <div class="lap szakasz"><h2>Hirdetési források (${i.forrasok.length})</h2>
+      <div class="scroll"><table class="stack"><thead><tr><th>Forrás</th><th>Ár</th><th>Első / utolsó észlelés</th><th>Állapot</th><th>Műveletek</th></tr></thead><tbody>
+      ${i.forrasok.map(fr => `<tr><td>${fr.url ? `<a href="${esc(fr.url)}" target="_blank" rel="noopener">${esc(fr.portal)} ↗</a>` : esc(fr.portal)}<div class="sugo">${esc(fr.forras === 'email' ? 'e-mail-értesítőből' : 'kézi')}</div></td><td class="sz">${mft(fr.ar)}</td><td>${nap(fr.elso)} / ${nap(fr.utolso)}</td><td>${fr.aktiv ? 'aktív' : 'eltűntként jelölve'}</td>
+        <td><div class="sor"><button class="btn kicsi" data-szoveg="${esc(fr.lid)}">${fr.van_leiras ? 'Szöveg pótlása' : 'Teljes szöveg hozzáadása'}</button><button class="btn kicsi" data-inakt="${esc(fr.lid)}">${fr.aktiv ? 'Már nem elérhető' : 'Mégis elérhető'}</button>${i.forrasok.length > 1 ? `<button class="btn kicsi" data-szet="${esc(fr.lid)}">Szétválasztás</button>` : ''}</div></td></tr>`).join('')}
+      </tbody></table></div>
+      ${i.elteresek.length ? `<h3 style="margin-top:12px">Eltérő adatok a források között</h3><ul class="lista">${i.elteresek.map(x => `<li>${esc(x.mezo)}: ${Object.entries(x.ertekek).map(([k, v]) => esc(k) + ': ' + esc(typeof v === 'number' && v > 1e5 ? mft(v) : v)).join(' · ')}</li>`).join('')}</ul>` : ''}
+      ${i.egyezes_indok.length ? `<p class="sugo">Összevonás oka: ${esc(i.egyezes_indok.join(', '))}</p>` : ''}
+      ${i.lehetseges_duplikatum.length ? `<div class="uzenet info" style="margin-top:10px">Lehetséges egyezés más ingatlannal (nem vontuk össze automatikusan, mert bizonytalan):<ul class="lista">${i.lehetseges_duplikatum.map(d => { const m = ing(d.ingatlan); return m ? `<li><a href="#i-${esc(m.id)}">${esc(m.megnevezes)}</a> – ${esc((d.indok || []).join(', '))} <button class="btn kicsi" data-ossz="${esc(m.id)}">Összevonás</button></li>` : ''; }).join('')}</ul></div>` : ''}
+      <details style="margin-top:10px"><summary>Kézi összevonás egy másik ingatlannal</summary><div class="sor" style="margin-top:8px"><select id="ossz-val" style="max-width:420px"><option value="">Válasszon ingatlant…</option>${masikIngatlanok.map(x => `<option value="${esc(x.id)}">${esc(hely(x))} – ${mft(x.adat.ar.ertek)} – ${m2(x.adat.lakoterulet.ertek)}</option>`).join('')}</select><button class="btn kicsi" id="ossz-gomb">Összevonás</button></div></details>
+      <div id="szoveg-urlap"></div>
+    </div>
+
+    <div class="lap szakasz"><h2>Elhelyezkedés</h2><p>${i.geo ? esc(i.geo.leiras || '') + (i.geo.pontossag === 'település' ? ' <b>A pontos cím nem ismert, a jelölés becsült.</b>' : '') : 'A hely nem határozható meg.'}</p>${i.geo && i.geo.szolgaltato ? `<p class="sugo">Közúti távolság: OpenStreetMap-alapú útvonaltervező (${esc(i.geo.szolgaltato)}), a lehetséges útvonalak közül a legrövidebb.</p>` : ''}<div id="miniterkep"></div></div>
+
+    <div class="lap szakasz"><h2>Ellenőrizendő kérdések</h2><ul class="lista">${kerdesek.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>
+
+    <div class="lap szakasz"><h2>Hirdetésszöveg</h2>${leirasok.map(h => `<h3>${esc(h.portal || 'Forrás')}</h3>${h.cim_sor ? `<p class="halk">${esc(h.cim_sor)}</p>` : ''}${h.leiras ? `<p style="white-space:pre-wrap">${esc(h.leiras)}</p>` : '<p class="sugo">Csak az értesítő rövid kivonata áll rendelkezésre. A teljes elemzéshez másolja be a hirdetés szövegét a „Teljes szöveg hozzáadása” gombbal.</p>'}${h.kiegeszites ? `<h3>Ön által hozzáadott szöveg</h3><p style="white-space:pre-wrap">${esc(h.kiegeszites)}</p>` : ''}`).join('')}</div>
+  </div>`;
+  document.body.appendChild(r);
+  const bezar = () => { location.hash = '#' + (S.nezet || 'lista'); };
+  $('#bezar').onclick = bezar;
+  r.addEventListener('click', ev => { if (ev.target === r) bezar(); });
+  document.addEventListener('keydown', function esc_(ev) { if (ev.key === 'Escape') { document.removeEventListener('keydown', esc_); if ($('.reteg')) bezar(); } });
+  if (tortenet.length > 1) arGrafikon($('#argraf'), tortenet);
+  if (i.geo && i.geo.lat != null) terkepRajz('miniterkep', [i], true); else $('#miniterkep').remove();
+  const valt = async (fn, uz) => { if (await felhMentes(fn)) { toast(uz); rajzol(S.nezet); adatlap(i.id); } };
+  const kapcsol = (k, uzBe, uzKi, ertek) => valt(d => { const s = new Set((d[k] || []).map(alias)); s.has(i.id) ? s.delete(i.id) : s.add(i.id); d[k] = [...s]; }, ertek ? uzKi : uzBe);
+  $('#a-kedv').onclick = () => kapcsol('kedvencek', 'Kedvencekhez adva.', 'Eltávolítva a kedvencek közül.', kedv);
+  $('#a-megt').onclick = () => kapcsol('megtekintett', 'Megtekintettnek jelölve.', 'Jelölés törölve.', megt);
+  $('#a-elut').onclick = () => kapcsol('elutasitott', 'Elutasítva – a listában alapból nem jelenik meg.', 'Elutasítás visszavonva.', elut);
+  $('#a-oh').onchange = ev => { ev.target.checked ? S.osszehasonlit.add(i.id) : S.osszehasonlit.delete(i.id); toast(`${S.osszehasonlit.size} ingatlan kijelölve összehasonlításra (Kedvencek oldal).`); };
+  $('#a-megj-ment').onclick = () => valt(d => { d.megjegyzesek = d.megjegyzesek || {}; d.megjegyzesek[i.id] = $('#a-megj').value; }, 'Megjegyzés mentve.');
+  r.querySelectorAll('[data-inakt]').forEach(bt => bt.onclick = () => valt(d => { d.inaktiv_jelolesek = d.inaktiv_jelolesek || {}; const l = bt.dataset.inakt; if (d.inaktiv_jelolesek[l]) delete d.inaktiv_jelolesek[l]; else d.inaktiv_jelolesek[l] = new Date().toISOString(); }, 'Mentve. A következő keresés után érvényesül.'));
+  r.querySelectorAll('[data-szet]').forEach(bt => bt.onclick = () => valt(d => { d.szetvalasztasok = [...new Set([...(d.szetvalasztasok || []), bt.dataset.szet])]; }, 'Szétválasztás mentve. A következő keresés után érvényesül (indítható most is).'));
+  const osszevon = masik => { const m = ing(masik); if (!m) return; valt(d => { d.osszevonasok = [...(d.osszevonasok || []), [i.hirdetesek[0], m.hirdetesek[0]]]; d.szetvalasztasok = (d.szetvalasztasok || []).filter(x => !i.hirdetesek.includes(x) && !m.hirdetesek.includes(x)); }, 'Összevonás mentve. A következő keresés után érvényesül.'); };
+  r.querySelectorAll('[data-ossz]').forEach(bt => bt.onclick = () => osszevon(bt.dataset.ossz));
+  $('#ossz-gomb').onclick = () => { const v = $('#ossz-val').value; if (v) osszevon(v); };
+  r.querySelectorAll('[data-szoveg]').forEach(bt => bt.onclick = () => {
+    const lid = bt.dataset.szoveg;
+    $('#szoveg-urlap').innerHTML = `<div class="mezo" style="margin-top:14px"><label for="sz-t">A hirdetés teljes szövege (másolja be az eredeti hirdetésből)</label><textarea id="sz-t" style="min-height:200px">${esc((felh().kiegeszito_szovegek || {})[lid] || '')}</textarea><div class="sor" style="margin-top:6px"><button class="btn fo" id="sz-m">Mentés és újraelemzés</button></div><p class="sugo">Mentés után a „Keresés indítása most” gombbal azonnal újraelemezheti (1–4 perc).</p></div>`;
+    $('#sz-t').focus();
+    $('#sz-m').onclick = async () => { if (await felhMentes(d => { d.kiegeszito_szovegek = d.kiegeszito_szovegek || {}; d.kiegeszito_szovegek[lid] = $('#sz-t').value; })) { toast('Szöveg mentve, újraelemzés indul.'); inditas('run'); } };
+  });
+}
+function arGrafikon(doboz, pontok) {
+  doboz.innerHTML = '<svg role="img" aria-label="Ártörténet grafikon"></svg>';
+  const s = doboz.firstChild;
+  const draw = () => {
+    const W = s.clientWidth, H = s.clientHeight, pl = 70, pr = 16, pt = 14, pb = 30;
+    const t = pontok.map(p => new Date(p.datum).getTime()), v = pontok.map(p => p.ar);
+    const t0 = Math.min(...t), t1 = Math.max(...t, t0 + 864e5), v0 = Math.min(...v) * 0.97, v1 = Math.max(...v) * 1.03;
+    const x = q => pl + (q - t0) / (t1 - t0) * (W - pl - pr), y = q => pt + (1 - (q - v0) / (v1 - v0)) * (H - pt - pb);
+    let d = '';
+    pontok.forEach((p, k) => { const X = x(t[k]), Y = y(p.ar); d += k ? `H${X}V${Y}` : `M${X},${Y}`; });
+    const racs = [v0, (v0 + v1) / 2, v1].map(q => `<line x1="${pl}" x2="${W - pr}" y1="${y(q)}" y2="${y(q)}" stroke="var(--vonal)"/><text x="${pl - 8}" y="${y(q) + 4}" text-anchor="end" font-size="12" fill="var(--halk)">${(q / 1e6).toFixed(1)} M</text>`).join('');
+    s.innerHTML = racs + `<path d="${d}" fill="none" stroke="var(--tegla)" stroke-width="2.5"/>` + pontok.map((p, k) => `<circle cx="${x(t[k])}" cy="${y(p.ar)}" r="4.5" fill="var(--tegla)"><title>${esc(nap(p.datum))}: ${esc(ft(p.ar))} (${esc(p.portal)})</title></circle>`).join('') +
+      (W > 520 ? `<text x="${pl}" y="${H - 8}" font-size="12" fill="var(--halk)">${esc(nap(pontok[0].datum))}</text><text x="${W - pr}" y="${H - 8}" text-anchor="end" font-size="12" fill="var(--halk)">${esc(nap(pontok[pontok.length - 1].datum))}</text>` : '');
+  };
+  const ro = new ResizeObserver(draw); ro.observe(s);
+}
+
+// ====================================================================== Kedvencek, összehasonlítás
+function kedvencek() {
+  const k = halmaz('kedvencek'), l = ingatlanok().filter(i => k.has(i.id));
+  const oh = [...S.osszehasonlit].map(ing).filter(Boolean);
+  const megj = felh().megjegyzesek || {};
+  const sor = (n, fn) => `<tr><th scope="row">${n}</th>${oh.map(i => `<td>${fn(i)}</td>`).join('')}</tr>`;
+  $('#tartalom').innerHTML = `<div class="fej"><div><h1>Kedvencek</h1><div class="halk">${l.length} kedvenc ingatlan</div></div></div>
+    <div class="lap szakasz"><h2>Összehasonlítás</h2>
+    ${oh.length < 2 ? '<p class="halk">Jelöljön ki legalább két ingatlant az adatlapon az „Összehasonlításhoz” jelölőnégyzettel, vagy itt alább.</p>' : `<div class="scroll"><table><thead><tr><th></th>${oh.map(i => `<th><a href="#i-${esc(i.id)}">${esc(hely(i))}</a></th>`).join('')}</tr></thead><tbody>
+      ${sor('Kategória', i => esc(KAT[i.ertekeles.kategoria]))}${sor('Pontszám', i => i.pontozas.pont ?? '–')}${sor('Ár', i => mft(i.adat.ar.ertek))}${sor('Lakóterület', i => m2(i.adat.lakoterulet.ertek))}${sor('Telek', i => m2(i.adat.telek.ertek))}
+      ${sor('m²-ár', i => i.adat.ar.ertek && i.adat.lakoterulet.ertek ? Math.round(i.adat.ar.ertek / i.adat.lakoterulet.ertek / 1000) + ' e Ft' : '–')}${sor('Falazat', i => esc(i.adat.falazat.ertek || '?'))}${sor('Állapot', i => esc(i.adat.allapot.ertek || '?'))}
+      ${sor('Közúti táv', i => esc(tavSzoveg(i.geo)))}${sor('Hitelezhetőség', i => esc(i.ertekeles.hitel_statusz))}${sor('Jogi helyzet', i => esc(i.ertekeles.jogi_statusz))}
+      ${sor('Kockázatok', i => esc((i.pontozas.kockazatok || []).join('; ') || '–'))}${sor('Megjegyzés', i => esc(megj[i.id] || ''))}</tbody></table></div>
+      <button class="btn kicsi" id="oh-torol" style="margin-top:10px">Kijelölés törlése</button>`}
+    </div>
+    ${l.length ? `<div class="kartyak" id="kk">${l.map(i => kartya(i).replace('<div class="tart">', `<div class="tart"><label style="display:flex;gap:6px;align-items:center;font-weight:500" onclick="event.stopPropagation()"><input type="checkbox" data-oh="${esc(i.id)}" style="width:20px;min-height:20px" ${S.osszehasonlit.has(i.id) ? 'checked' : ''}> Összehasonlításhoz</label>${megj[i.id] ? `<div class="sugo">📝 ${esc(megj[i.id])}</div>` : ''}`)).join('')}</div>` : '<div class="lap ures">Még nincs kedvence. Az ingatlan adatlapján a „Kedvencekhez” gombbal adhat hozzá.</div>'}`;
+  if ($('#kk')) kartyakBekotes($('#kk'));
+  document.querySelectorAll('[data-oh]').forEach(c => c.onchange = () => { c.checked ? S.osszehasonlit.add(c.dataset.oh) : S.osszehasonlit.delete(c.dataset.oh); kedvencek(); });
+  if ($('#oh-torol')) $('#oh-torol').onclick = () => { S.osszehasonlit.clear(); kedvencek(); };
+}
+
+// ====================================================================== Kézi hozzáadás
+function hozzaadas() {
+  const lista = felh().kezi_hirdetesek || [];
+  $('#tartalom').innerHTML = `<div class="fej"><div><h1>Hirdetés hozzáadása</h1><div class="halk">Bármely portál hirdetését teljes elemzésre küldheti.</div></div></div>
+    <div class="racs" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr));align-items:start">
+    <form class="lap" id="kf">
+      <div class="mezo"><label for="k-url">Hirdetés linkje</label><input id="k-url" type="url" placeholder="https://…"></div>
+      <div class="mezo"><label for="k-leiras">Hirdetés teljes szövege *</label><textarea id="k-leiras" required style="min-height:220px" placeholder="Másolja be a hirdetés teljes leírását, az adatokkal (ár, alapterület, telek, falazat stb.) együtt."></textarea></div>
+      <div class="racs" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px">
+        <div class="mezo"><label for="k-ar">Ár (M Ft)</label><input id="k-ar" inputmode="decimal" placeholder="pl. 49,9"></div>
+        <div class="mezo"><label for="k-telep">Település</label><input id="k-telep" placeholder="pl. Érd"></div>
+        <div class="mezo"><label for="k-utca">Utca, házszám</label><input id="k-utca" placeholder="ha ismert"></div>
+        <div class="mezo"><label for="k-lt">Alapterület (m²)</label><input id="k-lt" inputmode="decimal"></div>
+        <div class="mezo"><label for="k-telek">Telek (m²)</label><input id="k-telek" inputmode="decimal"></div>
+      </div>
+      <p class="sugo">A *-gal jelölt mező kötelező, a többi segít, ha a szövegben nem szerepel.</p>
+      <button class="btn fo">Hozzáadás és elemzés indítása</button>
+    </form>
+    <div class="lap"><h3>Másik lehetőség: e-mailben</h3><p>Küldjön a figyelt Gmail-címre levelet <b>„IngatlanRadar”</b> tárggyal, a levélbe pedig másolja be a hirdetés linkjét és szövegét. A következő keresés feldolgozza.</p>
+      <h3>Eddig kézzel hozzáadott (${lista.length})</h3>
+      ${lista.length ? `<ul class="lista">${lista.slice().reverse().map(k => `<li>${esc(k.telepules || '')} ${esc((k.leiras || '').slice(0, 70))}… <span class="sugo">${nap(k.hozzaadva)}</span> <button class="btn kicsi" data-kt="${esc(k.id)}">Törlés</button></li>`).join('')}</ul>` : '<p class="halk">Még nincs.</p>'}</div></div>`;
+  $('#kf').onsubmit = async ev => {
+    ev.preventDefault();
+    const uj = {id: Date.now().toString(36), url: $('#k-url').value.trim(), leiras: $('#k-leiras').value.trim(), ar: $('#k-ar').value.trim(), telepules: $('#k-telep').value.trim(), utca: $('#k-utca').value.trim(), alapterulet: $('#k-lt').value.trim(), telek: $('#k-telek').value.trim(), hozzaadva: new Date().toISOString()};
+    if (await felhMentes(d => { d.kezi_hirdetesek = [...(d.kezi_hirdetesek || []), uj]; }, 'Kézi hirdetés hozzáadása')) { toast('Hozzáadva. Az elemzés elindult (1–4 perc).'); inditas('run'); hozzaadas(); }
+  };
+  document.querySelectorAll('[data-kt]').forEach(b => b.onclick = async () => { if (await felhMentes(d => { d.kezi_hirdetesek = (d.kezi_hirdetesek || []).filter(k => k.id !== b.dataset.kt); })) { toast('Törölve.'); hozzaadas(); } });
+}
+
+// ====================================================================== Kizárt
+function kizart() {
+  const l = ingatlanok().filter(i => i.ertekeles.kategoria === 'kizart').sort((a, b) => (b.elso_eszleles || '').localeCompare(a.elso_eszleles || ''));
+  $('#tartalom').innerHTML = `<div class="fej"><div><h1>Kizárt találatok</h1><div class="halk">${l.length} ingatlan, amelynél legalább egy kötelező feltétel bizonyíthatóan nem teljesül.</div></div></div>
+    ${l.length ? `<div class="lap scroll"><table class="stack"><thead><tr><th>Ingatlan</th><th>Ár</th><th>Kizárás oka</th><th>Első észlelés</th></tr></thead><tbody>
+    ${l.map(i => `<tr><td><a href="#i-${esc(i.id)}">${esc(hely(i))}</a><div class="sugo">${m2(i.adat.lakoterulet.ertek)} · telek ${m2(i.adat.telek.ertek)}</div></td><td class="sz">${mft(i.adat.ar.ertek)}</td><td><ul class="lista">${i.ertekeles.kizaro_okok.map(x => `<li>${esc(x)}</li>`).join('')}</ul></td><td>${nap(i.elso_eszleles)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="lap ures">Nincs kizárt találat.</div>'}`;
+}
+
+// ====================================================================== Források és napló
+function forrasok() {
+  const r = S.radar, fs = r.forras_statusz || {}, kat = r.forras_katalogus || [{id: 'email', nev: 'Portálok e-mail-értesítői (Gmail-fiók)', mod: 'Gmail IMAP'}, {id: 'kezi', nev: 'Kézi hozzáadás', mod: 'Felület / e-mail'}];
+  const hird = Object.values(r.hirdetesek || {});
+  const futasok = (r.futasok || []).slice().reverse().slice(0, 30), ertn = ((r.ertesitesek || {}).naplo || []).slice().reverse().slice(0, 20);
+  $('#tartalom').innerHTML = `<div class="fej"><div><h1>Források</h1><div class="halk">Csak ténylegesen működő hozzáférési módot tüntetünk fel működőként.</div></div></div>
+    <div class="lap szakasz"><h2>Integrált adatforrások</h2><div class="scroll"><table class="stack"><thead><tr><th>Forrás</th><th>Hozzáférés módja</th><th>Állapot</th><th>Utolsó sikeres ellenőrzés</th><th>Talált hirdetések</th><th>Hiba</th></tr></thead><tbody>
+    ${kat.map(k => { const s = fs[k.id] || {}; const db = hird.filter(h => h.forras === k.id).length; const aktiv = s.utolso_siker && !s.hiba;
+      return `<tr><td><b>${esc(k.nev)}</b></td><td>${esc(k.mod)}</td><td>${aktiv ? '<span class="st-teljesül">Aktív</span>' : s.hiba ? '<span class="st-nem">Hibás</span>' : '<span class="st-ellenőrizendő">Még nem futott</span>'}</td><td>${ido(s.utolso_siker)}</td><td class="sz">${db}</td><td>${esc(s.hiba || '')}</td></tr>`; }).join('')}
+    </tbody></table></div></div>
+    <div class="lap szakasz"><h2>Ingatlanportálok és irodahálózatok</h2><p class="sugo">Közvetlen, automatizált letöltést egyik portálon sem végzünk, mert nincs hivatalos programozói hozzáférés, illetve a felhasználási feltételek ezt nem engedik. A portálokat a saját mentett keresésük e-mail-értesítőin keresztül figyeljük – ehhez a portálon egyszer be kell állítani a keresést (lásd Súgó).</p>
+    <div class="scroll"><table class="stack"><thead><tr><th>Portál</th><th>Weboldal</th><th>Közvetlen integráció</th><th>Figyelés módja / indok</th><th>Talált hirdetés</th><th>Utolsó észlelés</th></tr></thead><tbody>
+    ${(r.portalok || []).map(p => `<tr><td><b>${esc(p.nev)}</b></td><td><a href="${esc(p.web)}" target="_blank" rel="noopener">${esc(p.domain)}</a></td><td><span class="st-nem">Nem integrálható</span></td><td>${esc(p.megjegyzes)}</td><td class="sz">${p.talalt}</td><td>${ido(p.utolso)}</td></tr>`).join('') || '<tr><td colspan="6" class="halk">Az első keresés után jelenik meg.</td></tr>'}
+    <tr><td><b>Fényképelemző modul</b></td><td>–</td><td><span class="st-ellenőrizendő">Kikapcsolva</span></td><td>Ingyenes, jogtiszta automatikus képelemzés nem érhető el; a képeket nem töltjük le és nem tároljuk.</td><td></td><td></td></tr>
+    </tbody></table></div></div>
+    <div class="lap szakasz"><h2>Keresési napló</h2>${futasok.length ? `<div class="scroll"><table class="stack"><thead><tr><th>Időpont</th><th>Mód</th><th>Eredmény</th><th>Új hirdetés</th><th>Árváltozás</th><th>Ingatlanok</th><th>Hibák / figyelmeztetések</th></tr></thead><tbody>
+      ${futasok.map(f => `<tr><td>${ido(f.kezdete)}</td><td>${esc(f.mod || '')}</td><td>${esc(f.statusz)}</td><td class="sz">${f.uj_hirdetesek}</td><td class="sz">${f.arvaltozasok}</td><td class="sz">${f.ingatlanok_szama ?? ''}</td><td>${(f.hibak || []).length ? `<details><summary>${f.hibak.length} db</summary><ul class="lista">${f.hibak.map(h => `<li>${esc(h)}</li>`).join('')}</ul></details>` : '–'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="halk">Még nem futott keresés.</p>'}</div>
+    <div class="lap szakasz"><h2>Értesítési napló</h2>${ertn.length ? `<div class="scroll"><table class="stack"><thead><tr><th>Időpont</th><th>Állapot</th><th>Tárgy / hiba</th><th>Tételek</th></tr></thead><tbody>${ertn.map(n => `<tr><td>${ido(n.datum)}</td><td>${esc(n.statusz)}${n.tipus === 'teszt' ? ' (teszt)' : ''}</td><td>${esc(n.targy || n.hiba || '')}</td><td class="sz">${n.db ?? ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="halk">Még nem ment ki értesítés.</p>'}
+    ${((r.ertesitesek || {}).fuggo || []).length ? `<div class="uzenet info">${r.ertesitesek.fuggo.length} értesítés küldésre vár (a következő keresésnél újrapróbáljuk).</div>` : ''}</div>`;
+}
+
+// ====================================================================== Beállítások
+function beallitasokNezet() {
+  const b = beallitasok();
+  const szam = (k, l, s = '', v = b[k]) => `<div class="mezo"><label for="b-${k}">${l}</label><input id="b-${k}" inputmode="decimal" value="${esc(v)}">${s ? `<div class="sugo">${s}</div>` : ''}</div>`;
+  $('#tartalom').innerHTML = `<div class="fej"><div><h1>Beállítások</h1><div class="halk">A mentés után a következő keresés már az új feltételekkel fut.</div></div></div>
+  <form id="bf">
+  <div class="racs" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr));align-items:start">
+    <div class="lap"><h2>Ár és hitel</h2>
+      ${szam('max_ar', 'Maximum vételár (Ft)', 'Az „A” kategória felső határa (tényleges keret).')}
+      ${szam('alku_max_ar', 'Alkulehetőségek felső árhatára (Ft)')}
+      ${szam('hitel_kivetel_max_ar', 'Hitelezhetőség alóli kivétel (Ft-ig)', 'Eddig az árig a nem hitelezhető ingatlan is megfelelhet.')}
+    </div>
+    <div class="lap"><h2>Ház és telek</h2>
+      ${szam('min_lakoterulet', 'Minimum tényleges lakóterület (m²)')}${szam('min_telek', 'Minimum telekméret (m²)')}
+      <div class="mezo"><label>Elfogadott falazat</label><div class="jelolok">${FALAZATOK.map(f => `<label><input type="checkbox" name="fal" value="${esc(f)}" ${b.elfogadott_falazat.includes(f) ? 'checked' : ''}> ${esc(f)}</label>`).join('')}</div></div>
+    </div>
+    <div class="lap"><h2>Elhelyezkedés</h2>
+      ${szam('max_kozuti_km', 'Maximális közúti távolság (km)')}
+      <div class="mezo"><label for="b-kizart">Kizárt települések (soronként egy)</label><textarea id="b-kizart">${esc(b.kizart_telepulesek.join('\n'))}</textarea></div>
+      <p class="sugo">Kiindulópont: ${esc(b.kiindulopont.nev)} (${b.kiindulopont.lat}, ${b.kiindulopont.lon})</p>
+    </div>
+    <div class="lap"><h2>Keresés és értesítés</h2>
+      <div class="mezo"><label for="b-idok">Keresési időpontok (budapesti idő, vesszővel)</label><input id="b-idok" value="${esc(b.keresesi_idopontok.join(', '))}"><div class="sugo">Pl. 08:00, 18:00. A GitHub 5–30 percet késhet.</div></div>
+      <div class="mezo"><label for="b-email">Értesítési e-mail-cím</label><input id="b-email" type="email" value="${esc(b.ertesitesi_email)}"></div>
+      <div class="mezo"><label>Értesítést kérek, ha…</label><div class="jelolok" style="flex-direction:column">${Object.entries(ERT_NEVEK).map(([k, n]) => `<label><input type="checkbox" name="ert" value="${k}" ${b.ertesitesek[k] ? 'checked' : ''}> ${esc(n)}</label>`).join('')}</div></div>
+      ${szam('igeretes_min_pont', '„Ígéretes” ellenőrizendő ingatlan minimum pontszáma')}
+      <button type="button" class="btn" id="teszt">Tesztértesítés küldése</button>
+    </div>
+    <div class="lap"><h2>Pontozási súlyok</h2><p class="sugo">Összegük tetszőleges; a rendszer 100 pontra arányosítja.</p>
+      ${Object.entries(SULY_NEVEK).map(([k, n]) => `<div class="mezo"><label for="s-${k}">${n}</label><input id="s-${k}" inputmode="numeric" value="${b.sulyok[k]}"></div>`).join('')}
+    </div>
+    <div class="lap"><h2>Egyéb</h2>
+      <div class="jelolok" style="flex-direction:column;margin-bottom:12px"><label><input type="checkbox" id="b-kepek" ${b.kepek_megjelenitese ? 'checked' : ''}> Hirdetésképek megjelenítése (az eredeti forrásról, tárolás nélkül)</label>
+      <label><input type="checkbox" id="b-emailforras" ${b.email_forras.aktiv ? 'checked' : ''}> E-mail-értesítők feldolgozása</label></div>
+      <div class="mezo"><label for="b-domainek">Figyelt portáldomainek (feladó szerint, soronként)</label><textarea id="b-domainek">${esc(b.email_forras.portal_domainek.join('\n'))}</textarea></div>
+    </div>
+  </div>
+  <div class="sor" style="margin:16px 0"><button class="btn fo">Beállítások mentése</button><button type="button" class="btn" id="alap">Alapértékek visszaállítása</button></div>
+  </form>
+  <div class="lap szakasz"><h2>Adatmentés és visszaállítás</h2>
+    <p>Minden mentés automatikusan verziózva van a GitHub-tárolóban, így korábbi állapot is visszaállítható. Emellett letölthet egy titkosított biztonsági másolatot.</p>
+    <div class="sor"><button class="btn" id="mentes-le">Biztonsági mentés letöltése</button>
+    <label class="btn" style="display:inline-flex;align-items:center">Visszaállítás fájlból<input type="file" id="mentes-fel" accept=".json" hidden></label>
+    <button class="btn" id="csv2">Találatok exportálása (CSV / Excel)</button></div>
+    <p class="sugo">Az export nem tartalmazza a hirdetések szövegét és képeit (ezek továbbadása nem engedélyezett), csak a saját elemzési adatokat és a linkeket.</p></div>`;
+  const n = id => { const v = String($(id).value).replace(/\s/g, '').replace(',', '.'); return v === '' ? null : +v; };
+  $('#bf').onsubmit = async ev => {
+    ev.preventDefault();
+    const idok = $('#b-idok').value.split(/[,;\s]+/).map(x => x.trim()).filter(Boolean);
+    if (!idok.length || idok.some(t => !/^([01]?\d|2[0-3]):[0-5]\d$/.test(t))) return toast('A keresési időpontok formátuma: ÓÓ:PP, vesszővel elválasztva.');
+    const uj = {
+      max_ar: n('#b-max_ar'), alku_max_ar: n('#b-alku_max_ar'), hitel_kivetel_max_ar: n('#b-hitel_kivetel_max_ar'), min_lakoterulet: n('#b-min_lakoterulet'), min_telek: n('#b-min_telek'),
+      elfogadott_falazat: [...document.querySelectorAll('[name=fal]:checked')].map(x => x.value), max_kozuti_km: n('#b-max_kozuti_km'),
+      kizart_telepulesek: $('#b-kizart').value.split('\n').map(x => x.trim()).filter(Boolean), keresesi_idopontok: idok.map(t => t.padStart(5, '0')),
+      ertesitesi_email: $('#b-email').value.trim(), ertesitesek: Object.fromEntries(Object.keys(ERT_NEVEK).map(k => [k, !!document.querySelector(`[name=ert][value=${k}]:checked`)])),
+      igeretes_min_pont: n('#b-igeretes_min_pont'), sulyok: Object.fromEntries(Object.keys(SULY_NEVEK).map(k => [k, n('#s-' + k) ?? 0])),
+      kepek_megjelenitese: $('#b-kepek').checked, email_forras: {aktiv: $('#b-emailforras').checked, portal_domainek: $('#b-domainek').value.split('\n').map(x => x.trim().toLowerCase()).filter(Boolean)}
+    };
+    if (!uj.elfogadott_falazat.length) return toast('Legalább egy falazattípust jelöljön be.');
+    if ([uj.max_ar, uj.alku_max_ar, uj.hitel_kivetel_max_ar, uj.min_lakoterulet, uj.min_telek, uj.max_kozuti_km].some(x => x == null || isNaN(x) || x < 0)) return toast('Minden számmezőt töltsön ki érvényes számmal.');
+    if (uj.alku_max_ar < uj.max_ar) return toast('Az alkulehetőségek felső határa nem lehet kisebb a maximum vételárnál.');
+    const idoValtozott = JSON.stringify(uj.keresesi_idopontok) !== JSON.stringify(beallitasok().keresesi_idopontok);
+    if (await felhMentes(d => { d.beallitasok = {...(d.beallitasok || {}), ...uj}; }, 'Beállítások mentése')) {
+      if (idoValtozott) { try { await fajlIr('data/utemezes.json', JSON.stringify({idopontok: uj.keresesi_idopontok, idozona: TZ}, null, 1), 'Keresési időpontok'); } catch (e) { toast('Időpontok mentése sikertelen: ' + e.message); } }
+      toast('Beállítások mentve. A következő keresés már ezekkel fut – a meglévő találatok is újraértékelődnek.', 6000);
+    }
+  };
+  $('#alap').onclick = async () => { if (await felhMentes(d => { const e = (d.beallitasok || {}).ertesitesi_email; d.beallitasok = {ertesitesi_email: e}; }, 'Alapbeállítások')) { await fajlIr('data/utemezes.json', JSON.stringify({idopontok: ALAP.keresesi_idopontok, idozona: TZ}, null, 1), 'Keresési időpontok').catch(() => {}); toast('Alapértékek visszaállítva.'); beallitasokNezet(); } };
+  $('#teszt').onclick = () => inditas('test_email');
+  $('#csv2').onclick = () => csvExport(ingatlanok());
+  $('#mentes-le').onclick = async () => {
+    try {
+      const f = await fajlOlvas('data/felhasznalo.enc'), r = await fajlOlvas('data/radar.enc');
+      letolt(new Blob([JSON.stringify({tipus: 'ingatlanradar-mentes', datum: new Date().toISOString(), felhasznalo: f && f.szoveg, radar: r && r.szoveg})], {type: 'application/json'}), `ingatlanradar-mentes-${new Date().toISOString().slice(0, 10)}.json`);
+    } catch (e) { toast(e.message); }
+  };
+  $('#mentes-fel').onchange = async ev => {
+    const file = ev.target.files[0]; if (!file) return;
+    try {
+      const m = JSON.parse(await file.text());
+      if (m.tipus !== 'ingatlanradar-mentes') throw new Error('Ez nem IngatlanRadar mentésfájl.');
+      if (m.felhasznalo) await visszafejt(m.felhasznalo, S.jelszo);
+      if (!S.token) throw new Error('A visszaállításhoz GitHub-kulcs kell.');
+      if (m.felhasznalo) await fajlIr('data/felhasznalo.enc', m.felhasznalo, 'Visszaállítás mentésből');
+      if (m.radar) await fajlIr('data/radar.enc', m.radar, 'Visszaállítás mentésből');
+      await betolt(); toast('Visszaállítás kész.'); router();
+    } catch (e) { toast(e.message === 'ROSSZ_JELSZO' ? 'A mentés más jelszóval készült.' : e.message, 7000); }
+  };
+}
+
+// ====================================================================== Súgó
+function sugo() {
+  const r = S.repo || 'felhasznalonev/ingatlanradar';
+  $('#tartalom').innerHTML = `<div class="fej"><div><h1>Súgó</h1><div class="halk">Beállítás és használat lépésről lépésre</div></div></div>
+  <div class="lap szakasz"><h2>A telepítés utolsó lépése: három titok</h2><p>Az automatikus kereséshez a GitHubnak tudnia kell a jelszavát (az adatok visszafejtéséhez) és a Gmail-hozzáférést. Ezeket „titokként” adja meg – senki sem láthatja őket.</p>
+  <ol class="lepesek">
+    <li>Nyissa meg: <a href="https://github.com/${esc(r)}/settings/secrets/actions/new" target="_blank" rel="noopener">github.com/${esc(r)}/settings/secrets/actions/new</a></li>
+    <li>A <b>Name</b> mezőbe írja: <code>RADAR_JELSZO</code>, a <b>Secret</b> mezőbe pontosan azt a jelszót, amellyel ide belép. Kattintson az <b>Add secret</b> gombra.</li>
+    <li>Ugyanígy hozzon létre egy <code>GMAIL_CIM</code> nevű titkot: a Gmail-címe (pl. kovacs.janos@gmail.com).</li>
+    <li>És egy <code>GMAIL_ALKALMAZAS_JELSZO</code> nevűt: a Google-fiókban létrehozott 16 betűs alkalmazásjelszó (az útmutató 4. része szerint).</li>
+    <li>Kész! Lépjen az <a href="#attekintes">Áttekintés</a> oldalra, és nyomja meg a <b>Keresés indítása most</b> gombot. A Beállításokban próbálja ki a <b>Tesztértesítés küldése</b> gombot is.</li>
+  </ol></div>
+  <div class="lap szakasz"><h2>Így kerülnek be a hirdetések</h2>
+  <p><b>1. Portálok e-mail-értesítői (automatikus).</b> Az ingatlan.com, Jófogás és más portálok kínálnak „mentett keresés” értesítőt. Állítsa be rajtuk egyszer a keresést (pl. Eladó ház, Pest megye / Budapest, max. 65 millió Ft, min. 90 m²), és kérje az értesítést arra a Gmail-címre, amelyet a <code>GMAIL_CIM</code> titokban megadott. Az IngatlanRadar naponta kétszer kiolvassa ezeket a leveleket, és kiszűri a megfelelő házakat. Tipp: több, kisebb területre szóló keresés pontosabb, mint egy nagy.</p>
+  <p><b>2. Kézi hozzáadás.</b> A <a href="#hozzaadas">Hozzáadás</a> oldalon bemásolhat bármilyen hirdetést, vagy küldjön magának e-mailt „IngatlanRadar” tárggyal.</p>
+  <p><b>3. Teljes szöveg pótlása.</b> Az értesítőlevelek csak rövid kivonatot tartalmaznak (ár, méret, település). Ezért a legtöbb ilyen ingatlan „Ellenőrizendő” lesz – ez szándékos: a rendszer nem talál ki hiányzó adatot. Ha egy ház érdekli, az adatlapon a „Teljes szöveg hozzáadása” gombbal másolja be a hirdetés leírását, és a rendszer teljes elemzést készít.</p></div>
+  <div class="lap szakasz"><h2>Kategóriák</h2><ul class="lista">
+    <li><b>Megfelelőnek tűnik:</b> minden kötelező feltétel teljesül a rendelkezésre álló adatok alapján.</li>
+    <li><b>Ellenőrizendő:</b> egy vagy több fontos adat hiányzik vagy bizonytalan.</li>
+    <li><b>Alkulehetőség:</b> a keret felett, de a beállított felső határon belül; egyébként megfelelhet.</li>
+    <li><b>Kizárt:</b> legalább egy feltétel bizonyíthatóan nem teljesül (a Kizárt oldalon látható az ok).</li></ul>
+    <p class="sugo">Az elemzés a hirdetés szövegén alapuló automatikus becslés. A hitelezhetőséget a bank, a jogi helyzetet a tulajdoni lap és ügyvéd, a műszaki állapotot szakember igazolhatja.</p></div>
+  <div class="lap szakasz"><h2>Ismert korlátok</h2><ul class="lista">
+    <li>A portálokat nem töltjük le közvetlenül (tiltják vagy nem engedélyezett); csak az ön postafiókjába érkező értesítők és az ön által bemásolt szövegek kerülnek feldolgozásra.</li>
+    <li>A „mikor tűnt el egy hirdetés” csak az ön jelölése alapján ismert („Már nem elérhető” gomb), mert a portálokat nem ellenőrizzük automatikusan.</li>
+    <li>A GitHub ütemezett futásai 5–30 percet késhetnek; 60 nap teljes inaktivitás után a GitHub felfüggesztheti az ütemezést (a rendszer minden futáskor ment, így ez normál használatnál nem fordul elő).</li>
+    <li>A közúti távolságot ingyenes OpenStreetMap-útvonaltervező számolja; ha csak a település ismert, a távolság becsült, és ezt mindenhol jelöljük.</li>
+    <li>A fényképek automatikus elemzése nem aktív.</li></ul></div>`;
+}
+
+// ====================================================================== indulás
+indul();
+}
+</script>
+</body>
+</html>
